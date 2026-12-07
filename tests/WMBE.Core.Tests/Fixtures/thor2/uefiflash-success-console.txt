@@ -1,0 +1,214 @@
+﻿THOR2 1.8.2.18
+Built for Windows @ 13:36:46 Jun 16 2015
+Thor2 is running on Windows of version 6.2
+C:\Program Files (x86)\Microsoft Care Suite\Windows Device Recovery Tool\thor2.exe -mode uefiflash -ffufile H:\RM-1104\RM1104_1078.0017.10586.13053.15482.02FAFD_retail_prod_signed.ffu -do_full_nvi_update -logfile C:\LES\Backups\Recovery\thor2-uefiflash.log 
+Process started Mon Dec 07 16:31:43 2026
+Logging to file C:\LES\Backups\Recovery\thor2-uefiflash.log
+Debugging enabled for  uefiflash 
+
+Initiating FFU flash operation
+WinUSB in use.
+isDeviceInNcsdMode
+isDeviceInNcsdMode is false
+Device mode 6  Uefi mode
+[THOR2_flash_state] Pre-programming operations
+Disable timeouts
+Get flashing parameters
+Lumia Flash detected
+Protocol version 2.41 Implementation version 2.75
+Size of one transfer is 2363392
+MMOS RAM support: 0
+Size of buffer is 2359296
+Number of eMMC sectors: 61071360
+Platform ID of device: Microsoft.MSM8992.P6218.1.0
+Async protocol version: 01
+Security info:
+Platform secure boot enabled
+Secure FFU enabled
+JTAG eFuse blown
+RDC not found
+Authentication not done
+UEFI secure boot enabled
+SHK enabled
+Device supports FFU protocols: 0015
+Subblock ID 32
+[THOR2_flash_state] Device programming started
+Using secure flash method
+CoreProgrammer version 2015.06.10.001.
+Start programming signed ffu file H:\RM-1104\RM1104_1078.0017.10586.13053.15482.02FAFD_retail_prod_signed.ffu
+FfuReader version is 2015061501
+Send FlashApp write parameter: 0x4d544f00 
+Perform handshake with UEFI...
+Flash app: Protocol Version 2.41 Implementation Version 2.75
+Unknown sub block detected. Skip...
+DevicePlatformInfo: Microsoft.MSM8992.P6218.1.0
+Unknown sub block detected. Skip...
+Unknown sub block detected. Skip...
+Supported protocol versions bitmap is 15
+Secure FFU sync version 1 supported.
+Secure FFU async version 1 supported.
+Secure FFU sync version 2 supported.
+Secure FFU async version 2 supported.
+CRC header v. 1
+CRC align bytes. 4
+Get CID of the device...
+Get EMMC size of the device...
+Emmc size in sectors: 61071360
+CID: Toshiba, Size 29820 MB
+Start charging...
+Requested write param 0x43485247 is not supported by this flash app version.
+Start charging... DONE. Status = 0
+ConnSpeedEcho: Elapsed= 0.189000, EchoSpeed= 35.71, Transferred= 7077918 bytes
+Get security Status...
+Security Status:
+Platform secure boot is enabled.
+Secure eFUSE is enabled.
+JTAG is disabled.
+RDC is missing from the device.
+Authentication is not done.
+UEFI secure boot is enabled.
+Secondary HW key exists.
+Get RKH of the device...
+RKH of the device is 9CFA9ADB101CE41EC5E0B4BF586BCD37A4BA931FD975F99952485FEF0E7BDFA4
+Get ISSW Version...
+ISSW Version: 291
+Thu Nov 19 15:59:42 EET 2015 ;ISSW v0291; rg0; OS; DNE; KCI 1322; ASIC 8992;
+Get system memory size...
+Size of system mem: 3145728 KB
+Read antitheft status...
+Reset Protection status: Disabled
+Reset Protection version: 1.1
+Send backup to RAM req...
+Clearing the backup GPT...SKIPPED!
+Successfully parsed FFU file. Header size: 0x00140000, Payload size: 0x00000000a6ae0000, Chunk size: 0x00020000, Header offset: 0x00000000, Payload offset: 0x0000000000140000
+RKH match between device and FFU file!
+FFU Reset Protection version 1.1
+Option: Skip CRC32 check in use
+Start sending header data...
+Start sending payload data V2Sbl in async mode...
+Percents: 0
+Percents: 1
+Percents: 2
+Percents: 3
+Percents: 4
+Percents: 5
+Percents: 6
+Percents: 7
+Percents: 8
+Percents: 9
+Percents: 10
+Percents: 11
+Percents: 12
+Percents: 13
+Percents: 14
+Percents: 15
+Percents: 16
+Percents: 17
+Percents: 18
+Percents: 19
+Percents: 20
+Percents: 21
+Percents: 22
+Percents: 23
+Percents: 24
+Percents: 25
+Percents: 26
+Percents: 27
+Percents: 28
+Percents: 29
+Percents: 30
+Percents: 31
+Percents: 32
+Percents: 33
+Percents: 34
+Percents: 35
+Percents: 36
+Percents: 37
+Percents: 38
+Percents: 39
+Percents: 40
+Percents: 41
+Percents: 42
+Percents: 43
+Percents: 44
+Percents: 45
+Percents: 46
+Percents: 47
+Percents: 48
+Percents: 49
+Percents: 50
+Percents: 51
+Percents: 52
+Percents: 53
+Percents: 54
+Percents: 55
+Percents: 56
+Percents: 57
+Percents: 58
+Percents: 59
+Percents: 60
+Percents: 61
+Percents: 62
+Percents: 63
+Percents: 64
+Percents: 65
+Percents: 66
+Percents: 67
+Percents: 68
+Percents: 69
+Percents: 70
+Percents: 71
+Percents: 72
+Percents: 73
+Percents: 74
+Percents: 75
+Percents: 76
+Percents: 77
+Percents: 78
+Percents: 79
+Percents: 80
+Percents: 81
+Percents: 82
+Percents: 83
+Percents: 84
+Percents: 85
+Percents: 86
+Percents: 87
+Percents: 88
+Percents: 89
+Percents: 90
+Percents: 91
+Percents: 92
+Percents: 93
+Percents: 94
+Percents: 95
+Percents: 96
+Percents: 97
+Percents: 98
+Percents: 99
+Percents: 100
+lastDescriptorIndex: 21334 lastLocationIndex: 0
+Flashing completed successfully! Status: 0x0001
+Safe write descriptor index reached: true
+Payload data transfer speed (40.38 MB/s) Elapsed time 66.04 sec
+Payload data size 2666.911133 MB
+Read flashing status..
+[IN] programSecureFfuFile. Closing H:\RM-1104\RM1104_1078.0017.10586.13053.15482.02FAFD_retail_prod_signed.ffu
+Get EMMC write speed...
+EMMC write speed: 88088 KB/s
+Get data verify speed...
+Data verify speed: 51523 KB/s
+Send restore backup from RAM req...
+programming operation completed!
+[THOR2_flash_state] Post programming operations
+[THOR2_flash_state] Executing Full NVI Update
+Write flash options ( WriteNvi: Full )
+
+Write parameter to device via UEFI Flash App
+Write parameter Ok
+Flash options set successfully.
+
+[Full NVI update result] 0
+Operation took about 1 minute, 8 seconds. Average transfer speed was 41.12 MB/s.
+
+Exited with success

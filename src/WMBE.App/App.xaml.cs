@@ -73,7 +73,6 @@ public partial class App : Application
             ("ReverseEngineeringView",() => new Views.ReverseEngineeringView()),
             ("DeploymentView",        () => new Views.DeploymentView()),
             ("PartitionManagerView",  () => new Views.PartitionManagerView()),
-            ("FirmwareInspectionView",() => new Views.FirmwareInspectionView()),
             ("BootloaderUnlockView",  () => new Views.BootloaderUnlockView()),
             ("BackupRestoreView",     () => new Views.BackupRestoreView()),
             ("RecoveryCenterView",    () => new Views.RecoveryCenterView()),

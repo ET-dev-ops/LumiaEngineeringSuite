@@ -79,16 +79,11 @@ Do this only after step 1 works and you have a verified backup of the target par
    - If it says verification FAILED: don't reboot the phone. Report the result text.
 4. Re-run **Read partitions**. The table should look the same as before.
 
-## 3. Firmware & FFU (Module 3): read-only
+## 3. Flashing an FFU
 
-1. Inspect the phone's `.ffu`, then pick the matching model.
-   - Expect: compatibility is green, and the **Flash to device** card shows the `FLASH LUMIA950` (or
-     `LUMIA950XL`) phrase.
-2. Pick the other model. The card should turn red and say flashing is blocked.
-
-The FFU flash itself runs over the USB flash-mode transport, and LES doesn't open that transport yet.
-To finish this path, a later build has to find the phone's WinUSB device-interface GUID in flash mode.
-That GUID is not hard-coded, because it hasn't been confirmed on your unit.
+The separate Firmware & FFU page was removed (2026-12-07): it could inspect an FFU but had no way to
+flash one. To flash the phone's FFU, use **Recover a Bricked Phone** (section 5), which flashes it with
+WDRT's thor2. Note that this reinstalls Windows 10 Mobile and re-locks the bootloader.
 
 ## 4. Bootloader & Unlock (Module 2): assessment only
 

@@ -163,7 +163,6 @@ public sealed class MainViewModel : ObservableObject
         Add(new BootloaderUnlockViewModel(s), GUnlock, "bootloaderUnlock", "Unlock Bootloader");
 
         Add(new BackupRestoreViewModel(s), GPlatform, "backupRestore", "Backup & Restore");
-        Add(new FirmwareInspectionViewModel(s), GPlatform, "firmware", "Flash (FFU)");
         Add(new PartitionManagerViewModel(s), GPlatform, "partitions", "Partitions");
 
         Add(new RecoveryCenterViewModel(s), GRecovery, "recovery", "Recover a Bricked Phone");

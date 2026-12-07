@@ -19,7 +19,6 @@
         <DataTemplate DataType="{x:Type vm:ReverseEngineeringViewModel}"><views:ReverseEngineeringView/></DataTemplate>
         <DataTemplate DataType="{x:Type vm:DeploymentViewModel}"><views:DeploymentView/></DataTemplate>
         <DataTemplate DataType="{x:Type vm:PartitionManagerViewModel}"><views:PartitionManagerView/></DataTemplate>
-        <DataTemplate DataType="{x:Type vm:FirmwareInspectionViewModel}"><views:FirmwareInspectionView/></DataTemplate>
         <DataTemplate DataType="{x:Type vm:BootloaderUnlockViewModel}"><views:BootloaderUnlockView/></DataTemplate>
         <DataTemplate DataType="{x:Type vm:BackupRestoreViewModel}"><views:BackupRestoreView/></DataTemplate>
         <DataTemplate DataType="{x:Type vm:RecoveryCenterViewModel}"><views:RecoveryCenterView/></DataTemplate>

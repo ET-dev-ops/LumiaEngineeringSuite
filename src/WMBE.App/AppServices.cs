@@ -43,7 +43,6 @@ public sealed class AppServices
     // exercises without a connected phone.
     public PartitionRestoreEngine PartitionRestore { get; }
     public PartitionDumpEngine PartitionDump { get; }
-    public FfuFlashEngine FfuFlash { get; }
     public BootloaderUnlockEngine BootloaderUnlock { get; }
     public EdlRecoveryEngine EdlRecovery { get; }
     /// <summary>Brick recovery that drives WDRT's thor2.exe (Recovery Center).</summary>
@@ -107,7 +106,6 @@ public sealed class AppServices
 
         PartitionRestore = new PartitionRestoreEngine(PowerShell, Log);
         PartitionDump = new PartitionDumpEngine(Log);
-        FfuFlash = new FfuFlashEngine(Log);
         BootloaderUnlock = new BootloaderUnlockEngine(Log);
         EdlRecovery = new EdlRecoveryEngine(Log);
         BrickRecovery = new BrickRecoveryEngine(ProcessRunner, DeviceDetection, Log);

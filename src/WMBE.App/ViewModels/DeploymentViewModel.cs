@@ -22,6 +22,7 @@ public sealed class DeploymentViewModel : PageViewModel
         NavKey = "deployment";
 
         BrowseImageCommand = new RelayCommand(BrowseImage);
+        BrowseWoaFolderCommand = new RelayCommand(BrowseWoaFolder);
         RefreshDisksCommand = new RelayCommand(() => _ = RefreshDisksAsync(), () => !IsBusy);
         PreflightCommand = new RelayCommand(() => _ = RunAsync(DeploymentMode.Preflight),
             () => !IsBusy && !string.IsNullOrWhiteSpace(ImagePath) && SelectedDisk is not null);
@@ -34,6 +35,7 @@ public sealed class DeploymentViewModel : PageViewModel
     }
 
     public RelayCommand BrowseImageCommand { get; }
+    public RelayCommand BrowseWoaFolderCommand { get; }
     public RelayCommand RefreshDisksCommand { get; }
     public RelayCommand PreflightCommand { get; }
     public RelayCommand DeployCommand { get; }
@@ -62,6 +64,11 @@ public sealed class DeploymentViewModel : PageViewModel
             InvalidatePreflight();
             OnPropertyChanged(nameof(RequiredToken));
             OnPropertyChanged(nameof(SelectedDiskSafety));
+            OnPropertyChanged(nameof(IsLumiaTarget));
+            OnPropertyChanged(nameof(IsStandardTarget));
+            OnPropertyChanged(nameof(DeployButtonText));
+            OnPropertyChanged(nameof(PlanScriptCaption));
+            RefreshLumiaPackage();
             PreflightCommand.RaiseCanExecuteChanged();
             RaiseDeployState();
             RecomputeSpaceAllocation();
@@ -70,6 +77,96 @@ public sealed class DeploymentViewModel : PageViewModel
     }
 
     public string SelectedDiskSafety => SelectedDisk is null ? "" : SelectedDisk.SafetyReason;
+
+    // ---- Lumia in-place deployment (target = a Lumia's internal storage in mass-storage mode) ----
+
+    /// <summary>
+    /// True when the selected disk is a phone's internal storage. Such a disk is never erased; it gets the
+    /// in-place Lumia deployment instead (firmware kept, only Windows 10 Mobile's MainOS/Data replaced).
+    /// </summary>
+    public bool IsLumiaTarget => SelectedDisk?.Safety == DiskSafety.PhoneInternalStorage;
+    public bool IsStandardTarget => !IsLumiaTarget;
+
+    public IReadOnlyList<LumiaModelDescriptor> LumiaModels => LumiaModelCatalog.All;
+
+    private LumiaModelDescriptor? _selectedLumiaModel;
+    public LumiaModelDescriptor? SelectedLumiaModel
+    {
+        get => _selectedLumiaModel;
+        set { if (SetProperty(ref _selectedLumiaModel, value)) { InvalidatePreflight(); RefreshLumiaPackage(); MaybeAutoPreflight(); } }
+    }
+
+    private string _woaFolder = "";
+    /// <summary>WOA Deployer's "Downloaded" folder (UEFI, BootShim, driver packages).</summary>
+    public string WoaFolder
+    {
+        get => _woaFolder;
+        set { if (SetProperty(ref _woaFolder, value)) { InvalidatePreflight(); RefreshLumiaPackage(); MaybeAutoPreflight(); } }
+    }
+
+    private bool _installDeveloperMenu = true;
+    public bool InstallDeveloperMenu
+    {
+        get => _installDeveloperMenu;
+        set { if (SetProperty(ref _installDeveloperMenu, value)) InvalidatePreflight(); }
+    }
+
+    private LumiaWoaPackage? _lumiaPackage;
+    public LumiaWoaPackage? LumiaPackage { get => _lumiaPackage; private set => SetProperty(ref _lumiaPackage, value); }
+
+    private string _lumiaPackageSummary = "";
+    public string LumiaPackageSummary { get => _lumiaPackageSummary; private set => SetProperty(ref _lumiaPackageSummary, value); }
+
+    private string _lumiaPackageDetail = "";
+    public string LumiaPackageDetail { get => _lumiaPackageDetail; private set => SetProperty(ref _lumiaPackageDetail, value); }
+
+    public bool LumiaPackageOk => LumiaPackage?.Ok == true;
+
+    /// <summary>GPT fingerprint of the layout the user reviewed in the last passed Lumia pre-flight.</summary>
+    private string? _reviewedLayoutFingerprint;
+
+    public string DeployButtonText => IsLumiaTarget ? "Deploy to phone" : "Erase & deploy";
+    public string PlanScriptCaption => IsLumiaTarget ? "In-place plan (no disk is cleaned)" : "diskpart script";
+
+    private void RefreshLumiaPackage()
+    {
+        if (!IsLumiaTarget)
+        {
+            LumiaPackage = null;
+            LumiaPackageSummary = LumiaPackageDetail = "";
+        }
+        else
+        {
+            var pkg = LumiaWoaPackageValidator.Validate(WoaFolder, SelectedLumiaModel);
+            LumiaPackage = pkg;
+            LumiaPackageSummary = pkg.Summary;
+            LumiaPackageDetail = string.Join(Environment.NewLine,
+                pkg.Missing.Select(m => "Missing: " + m).Concat(pkg.Warnings.Select(w => "Note: " + w)));
+        }
+        OnPropertyChanged(nameof(LumiaPackageOk));
+        PreflightCommand?.RaiseCanExecuteChanged();
+    }
+
+    private void BrowseWoaFolder()
+    {
+        var dlg = new OpenFolderDialog { Title = "Select WOA Deployer's \"Downloaded\" folder" };
+        if (Directory.Exists(WoaFolder)) dlg.InitialDirectory = WoaFolder;
+        if (dlg.ShowDialog() == true) WoaFolder = dlg.FolderName;
+    }
+
+    private static string DescribeLumiaPlan(LumiaDeployPlan plan)
+    {
+        var sb = new System.Text.StringBuilder();
+        sb.AppendLine($"Keep untouched ({plan.Preserve.Count}): " + string.Join(", ", plan.Preserve.Select(p => p.Name)));
+        sb.AppendLine("Remove: " + (plan.Remove.Count == 0 ? "(nothing)" : string.Join(", ", plan.Remove.Select(p => $"{p.Name} {p.SizeText}"))));
+        foreach (var c in plan.Create)
+            sb.AppendLine($"Create: {c.Name,-8} at {c.OffsetBytes / (1024 * 1024):N0} MB, "
+                + (c.SizeBytes > 0 ? $"{c.SizeBytes / (1024 * 1024):N0} MB" : $"rest ({plan.WindowsBytes / (1024d * 1024 * 1024):N1} GB)")
+                + (c.FileSystem is null ? "" : ", " + c.FileSystem));
+        sb.AppendLine("Then: apply image, bcdboot (or manual BCD), add drivers, copy UEFI.elf + BootShim.efi to EFIESP, point the phone's boot menu at BootShim.");
+        sb.Append($"Layout fingerprint: {plan.LayoutFingerprint[..16]}…");
+        return sb.ToString();
+    }
 
     // ---- Plan ----
     private PartitionPlan? _plan;
@@ -97,7 +194,9 @@ public sealed class DeploymentViewModel : PageViewModel
 
     /// <summary>The exact phrase the user must type to authorize erasing the selected disk.</summary>
     public string RequiredToken =>
-        SelectedDisk is null ? "(select a disk)" : DeploymentEngine.RequiredConfirmationToken(SelectedDisk);
+        SelectedDisk is null ? "(select a disk)"
+        : IsLumiaTarget ? LumiaDeploymentEngine.RequiredConfirmationToken(SelectedDisk.Number)
+        : DeploymentEngine.RequiredConfirmationToken(SelectedDisk);
 
     private bool _preflightOk;
     public bool PreflightOk { get => _preflightOk; private set { if (SetProperty(ref _preflightOk, value)) RaiseDeployState(); } }
@@ -112,6 +211,15 @@ public sealed class DeploymentViewModel : PageViewModel
         {
             if (IsBusy) return "Working… please wait.";
             if (SelectedDisk is null) return "Select a target disk above.";
+            if (IsLumiaTarget)
+            {
+                if (SelectedLumiaModel is null) return "Select the phone model in the Lumia card.";
+                if (!LumiaPackageOk) return "The WOA files for this phone are incomplete — see the Lumia card.";
+                if (!PreflightOk) return "Run a successful pre-flight first (step 3) — it reads the phone's partition table and builds the in-place plan.";
+                if (!string.Equals(ConfirmationToken?.Trim(), RequiredToken, StringComparison.Ordinal))
+                    return $"Type the exact phrase “{RequiredToken}” to confirm.";
+                return "";
+            }
             if (!SelectedDisk.IsDeployable) return "This disk can't be a deployment target: " + SelectedDisk.SafetyReason;
             if (!PreflightOk) return "Run a successful pre-flight first (step 3) — it validates the image, disk and plan.";
             if (SelectedDisk.Safety == DiskSafety.EligibleWithWarning && !AcknowledgeWarnings)
@@ -138,7 +246,11 @@ public sealed class DeploymentViewModel : PageViewModel
     protected override async Task InitializeAsync() => await RefreshDisksAsync();
 
     private bool CanDeploy() =>
-        !IsBusy && PreflightOk && SelectedDisk is not null && SelectedDisk.IsDeployable
+        IsLumiaTarget
+            ? !IsBusy && PreflightOk && LumiaPackageOk && SelectedLumiaModel is not null
+              && !string.IsNullOrEmpty(_reviewedLayoutFingerprint)
+              && string.Equals(ConfirmationToken?.Trim(), RequiredToken, StringComparison.Ordinal)
+            : !IsBusy && PreflightOk && SelectedDisk is not null && SelectedDisk.IsDeployable
         && string.Equals(ConfirmationToken?.Trim(), RequiredToken, StringComparison.Ordinal)
         && (SelectedDisk.Safety != DiskSafety.EligibleWithWarning || AcknowledgeWarnings);
 
@@ -151,6 +263,7 @@ public sealed class DeploymentViewModel : PageViewModel
 
     private void InvalidatePreflight()
     {
+        _reviewedLayoutFingerprint = null;
         if (PreflightOk) PreflightOk = false;
     }
 
@@ -158,6 +271,7 @@ public sealed class DeploymentViewModel : PageViewModel
     private void MaybeAutoPreflight()
     {
         if (IsBusy || SelectedDisk is null) return;
+        if (IsLumiaTarget && (SelectedLumiaModel is null || !LumiaPackageOk)) return;
         var p = ImagePath;
         if (string.IsNullOrWhiteSpace(p)) return;
         var ext = Path.GetExtension(p).ToLowerInvariant();
@@ -221,21 +335,40 @@ public sealed class DeploymentViewModel : PageViewModel
         OnPropertyChanged(nameof(HasStages));
         Status = mode == DeploymentMode.Execute ? "Deploying…" : "Running pre-flight…";
 
-        var config = new DeploymentConfig
-        {
-            ImagePath = ImagePath,
-            TargetDiskNumber = SelectedDisk.Number,
-            Mode = mode,
-            Compact = UseCompactDeployment,
-            AcknowledgeWarnings = AcknowledgeWarnings,
-            ConfirmationToken = ConfirmationToken
-        };
-
         var progress = new Progress<DeploymentStageResult>(UpsertStage);
+        bool lumia = IsLumiaTarget;
 
         try
         {
-            var result = await S.Deployment.RunAsync(config, progress);
+            DeploymentRunResult result;
+            if (lumia)
+            {
+                result = await S.LumiaDeployment.RunAsync(new LumiaDeployConfig
+                {
+                    ImagePath = ImagePath,
+                    TargetDiskNumber = SelectedDisk.Number,
+                    Model = SelectedLumiaModel?.Id ?? LumiaModelId.Unknown,
+                    PackageFolder = WoaFolder,
+                    InstallDeveloperMenu = InstallDeveloperMenu,
+                    Compact = UseCompactDeployment,
+                    SpaceAllocation = SpaceAllocation,
+                    Mode = mode,
+                    ConfirmationToken = ConfirmationToken,
+                    ReviewedLayoutFingerprint = _reviewedLayoutFingerprint
+                }, progress);
+            }
+            else
+            {
+                result = await S.Deployment.RunAsync(new DeploymentConfig
+                {
+                    ImagePath = ImagePath,
+                    TargetDiskNumber = SelectedDisk.Number,
+                    Mode = mode,
+                    Compact = UseCompactDeployment,
+                    AcknowledgeWarnings = AcknowledgeWarnings,
+                    ConfirmationToken = ConfirmationToken
+                }, progress);
+            }
 
             // Reconcile final stage states (in case the last report raced the await).
             Stages.Clear();
@@ -247,7 +380,25 @@ public sealed class DeploymentViewModel : PageViewModel
             Warnings = string.Join(Environment.NewLine, result.Warnings);
             OnPropertyChanged(nameof(HasWarnings));
 
-            if (result.Plan is not null)
+            if (result.LumiaPlan is { } lp)
+            {
+                Plan = new PartitionPlan { DiskNumber = SelectedDisk.Number, DiskSizeBytes = SelectedDisk.SizeBytes, IsValid = lp.IsValid };
+                PlanScript = DescribeLumiaPlan(lp);
+                PlannedPartitions.Clear();
+                foreach (var r in lp.Remove)
+                    PlannedPartitions.Add(new PlannedPartition { Name = r.Name, Type = "remove (W10M)", SizeBytes = r.SizeBytes });
+                foreach (var c in lp.Create)
+                    PlannedPartitions.Add(new PlannedPartition
+                    {
+                        Name = c.Name,
+                        Type = c.TypeGuid == GptTypes.Esp ? "create · EFI System" : c.TypeGuid == GptTypes.MicrosoftReserved ? "create · MSR" : "create · Windows",
+                        FileSystem = c.FileSystem,
+                        SizeBytes = c.SizeBytes > 0 ? c.SizeBytes : lp.WindowsBytes
+                    });
+                OnPropertyChanged(nameof(HasPlan));
+                if (result.Outcome == DeploymentOutcome.Preflighted) _reviewedLayoutFingerprint = lp.LayoutFingerprint;
+            }
+            else if (result.Plan is not null)
             {
                 Plan = result.Plan;
                 PlanScript = result.Plan.DiskPartScript;
@@ -374,6 +525,7 @@ public sealed class DeploymentViewModel : PageViewModel
         set
         {
             if (!SetProperty(ref _spaceAllocation, value)) return;
+            if (IsLumiaTarget) InvalidatePreflight();
             OnPropertyChanged(nameof(IsKeepMobile));
             OnPropertyChanged(nameof(SpaceAllocationIndex));
             RecomputeSpaceAllocation();

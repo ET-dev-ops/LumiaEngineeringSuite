@@ -157,6 +157,13 @@ public sealed class DeploymentRunResult
     public DeploymentOutcome Outcome { get; set; } = DeploymentOutcome.NotRun;
     public List<DeploymentStageResult> Stages { get; } = new();
     public PartitionPlan? Plan { get; set; }
+
+    /// <summary>In-place Lumia runs only: the reviewed layout plan, the WOA files found, and where the
+    /// partition table / boot store backups were written.</summary>
+    public LumiaDeployPlan? LumiaPlan { get; set; }
+    public LumiaWoaPackage? LumiaPackage { get; set; }
+    public string? BackupFolder { get; set; }
+
     public string Summary { get; set; } = "";
     public List<string> Warnings { get; } = new();
 

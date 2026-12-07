@@ -29,9 +29,11 @@ public sealed class DeploymentEngine
     private readonly PowerShellRunner _ps;
     private readonly ImageEngine _image;
     private readonly IActivityLog _log;
+    private readonly WindowsBootWriter _boot;
 
     public DeploymentEngine(ProcessRunner proc, PowerShellRunner ps, ImageEngine image, IActivityLog log)
     {
+        _boot = new WindowsBootWriter(proc, log);
         _proc = proc;
         _ps = ps;
         _image = image;
@@ -290,25 +292,19 @@ public sealed class DeploymentEngine
             End(s6, DeploymentStageStatus.Ok, "ARM64 image applied to the Windows partition (W:).", ap.ExitCode);
 
             // --- Stage 7: boot configuration (the fixed stage) ---
+            // bcdboot first; if it fails (exit 193 on an x64 host for an ARM64 image) or leaves the ESP
+            // incomplete, the boot store is written by hand. Success is decided by the files on the ESP.
             var s7 = Begin("Write boot configuration");
-            var boot = await ConfigureBootAsync(ct).ConfigureAwait(false);
-            // Non-zero bcdboot is recorded but not yet fatal — the ESP validation below is authoritative.
-            if (boot.Result != BootConfigResult.Ok)
-                _log.Warn("Deploy", $"bcdboot: {BootConfigAnalyzer.Explain(boot.Result)} (exit {boot.ExitCode}).");
-
-            // --- Stage 8: VALIDATE boot files — success is defined here, not by bcdboot's exit code ---
-            var espFiles = await ListEspFilesAsync(ct).ConfigureAwait(false);
-            var (espOk, missing) = BootConfigAnalyzer.ValidateEsp(espFiles);
-            if (!espOk)
-            {
-                var detail = BootConfigAnalyzer.Explain(
-                    boot.Result == BootConfigResult.Ok ? BootConfigResult.MissingBootFiles : boot.Result);
-                return Fail(s7, detail, boot.ExitCode,
-                    "Missing on ESP: " + string.Join("; ", missing)
-                    + (string.IsNullOrWhiteSpace(boot.Output) ? "" : "\nbcdboot: " + Tail(boot.Output, "")));
-            }
+            var boot = await _boot.WriteAsync("W:", "S:", ct).ConfigureAwait(false);
+            if (!boot.Ok)
+                return Fail(s7, BootConfigAnalyzer.Explain(
+                        boot.BcdbootResult == BootConfigResult.Ok ? BootConfigResult.MissingBootFiles : boot.BcdbootResult)
+                    + " Writing the boot store by hand also failed.", boot.BcdbootExitCode,
+                    "Missing on ESP: " + string.Join("; ", boot.Missing) + Environment.NewLine + Tail(boot.Log, ""));
             result.BootFilesValidated = true;
-            End(s7, DeploymentStageStatus.Ok, "BCD store and boot manager verified on the ESP.", boot.ExitCode);
+            End(s7, DeploymentStageStatus.Ok, boot.UsedManualStore
+                ? $"bcdboot failed (exit {boot.BcdbootExitCode}); BCD store and boot manager written by hand and verified on the ESP."
+                : "BCD store and boot manager verified on the ESP.", boot.BcdbootExitCode);
 
             // --- Final verdict: only success when BOTH gates passed ---
             result.Outcome = DeploymentOutcome.Succeeded;
@@ -479,65 +475,6 @@ public sealed class DeploymentEngine
         return double.TryParse(raw, NumberStyles.Float, CultureInfo.InvariantCulture, out var v)
             ? (int)Math.Clamp(Math.Round(v, MidpointRounding.AwayFromZero), 0, 100)
             : null;
-    }
-
-    private sealed record BootResult(BootConfigResult Result, int ExitCode, string Output);
-
-    /// <summary>
-    /// Writes the UEFI boot configuration to the ESP. Primary path is bcdboot from the applied image.
-    /// If bcdboot fails with 193 (architecture mismatch), it attempts to stage the ARM64 boot manager
-    /// directly from the applied image and re-run bcdboot. The ESP validation in the pipeline is the
-    /// final arbiter of success.
-    /// </summary>
-    private async Task<BootResult> ConfigureBootAsync(CancellationToken ct)
-    {
-        _log.Info("Deploy", "Writing boot configuration (bcdboot)…");
-        var first = await _proc.RunAsync("bcdboot.exe",
-            new[] { "W:\\Windows", "/s", "S:", "/f", "UEFI" },
-            timeout: TimeSpan.FromMinutes(5), cancellationToken: ct).ConfigureAwait(false);
-
-        var r = BootConfigAnalyzer.InterpretExitCode(first.ExitCode);
-        if (r == BootConfigResult.Ok)
-            return new BootResult(r, first.ExitCode, first.StandardOutput);
-
-        // 193 / other: attempt an ARM64-matched boot-file staging from the applied image, then retry.
-        _log.Warn("Deploy", $"bcdboot exit {first.ExitCode}; attempting ARM64 boot-file staging fallback…");
-        var fallbackLog = new StringBuilder(first.StandardOutput);
-        try
-        {
-            var stage = await _ps.RunRawAsync(
-                "New-Item -ItemType Directory -Force 'S:\\EFI\\Boot' | Out-Null; " +
-                "if (Test-Path 'W:\\Windows\\Boot\\EFI\\bootmgfw.efi') { " +
-                "Copy-Item 'W:\\Windows\\Boot\\EFI\\bootmgfw.efi' 'S:\\EFI\\Boot\\bootaa64.efi' -Force }",
-                timeout: TimeSpan.FromMinutes(2), ct: ct).ConfigureAwait(false);
-            fallbackLog.AppendLine(stage.StandardOutput);
-
-            var retry = await _proc.RunAsync("bcdboot.exe",
-                new[] { "W:\\Windows", "/s", "S:", "/f", "UEFI" },
-                timeout: TimeSpan.FromMinutes(5), cancellationToken: ct).ConfigureAwait(false);
-            fallbackLog.AppendLine(retry.StandardOutput);
-            var r2 = BootConfigAnalyzer.InterpretExitCode(retry.ExitCode);
-            return new BootResult(r2, retry.ExitCode, fallbackLog.ToString());
-        }
-        catch (Exception ex)
-        {
-            fallbackLog.AppendLine("Fallback staging error: " + ex.Message);
-            return new BootResult(r, first.ExitCode, fallbackLog.ToString());
-        }
-    }
-
-    /// <summary>Lists files on the ESP (S:) relative to its root, for boot-file validation.</summary>
-    private async Task<List<string>> ListEspFilesAsync(CancellationToken ct)
-    {
-        try
-        {
-            var files = await _ps.QueryListAsync<string>(
-                "Get-ChildItem -Path 'S:\\' -Recurse -File -Force -ErrorAction SilentlyContinue | " +
-                "ForEach-Object { $_.FullName.Substring(3) }",
-                depth: 1, timeout: TimeSpan.FromMinutes(1), ct: ct).ConfigureAwait(false);
-            return files;
-        }
-        catch { return new List<string>(); }
     }
 
     private static string Tail(string stdout, string stderr, int max = 600)

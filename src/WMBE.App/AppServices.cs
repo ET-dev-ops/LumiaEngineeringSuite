@@ -32,6 +32,7 @@ public sealed class AppServices
     public DeviceDetectionEngine DeviceDetection { get; }
     public PeAnalyzer PeAnalyzer { get; }
     public DeploymentEngine Deployment { get; }
+    public LumiaDeploymentEngine LumiaDeployment { get; }
     public StorageEngine StorageEngine { get; }
     public WorkspaceManager Workspace { get; }
     public DriveWatcher DriveWatcher { get; }
@@ -78,6 +79,8 @@ public sealed class AppServices
         DeviceDetection = new DeviceDetectionEngine(PowerShell, Log);
         PeAnalyzer = new PeAnalyzer(Log);
         Deployment = new DeploymentEngine(ProcessRunner, PowerShell, ImageEngine, Log);
+        LumiaDeployment = new LumiaDeploymentEngine(ProcessRunner, PowerShell, Deployment,
+            new WindowsBootWriter(ProcessRunner, Log), Log);
         StorageEngine = new StorageEngine(Log);
         Workspace = new WorkspaceManager(StorageEngine, Log, AppPaths.WorkspaceConfigPath, AppPaths.DefaultWorkspace);
         DriveWatcher = new DriveWatcher(() => Workspace.Location, Log);

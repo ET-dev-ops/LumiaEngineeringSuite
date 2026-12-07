@@ -106,8 +106,52 @@
                                     </DataTemplate>
                                 </ListBox.ItemTemplate>
                             </ListBox>
-                            <TextBlock Text="The host system/boot disk and read-only disks are blocked automatically and can never be selected as a target."
+                            <TextBlock Text="The host system/boot disk and read-only disks are blocked automatically and can never be selected as a target. A Lumia's internal storage (unlocked phone in mass-storage mode) is never erased — it gets the in-place Lumia deployment below."
                                        Style="{StaticResource Caption}" Margin="0,8,0,0" TextWrapping="Wrap"/>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- 2b. Lumia in-place deployment (only when the target is a phone's internal storage) -->
+                    <Border Style="{StaticResource Card}" Margin="0,0,0,12" BorderBrush="{DynamicResource Accent}" BorderThickness="1"
+                            Visibility="{Binding IsLumiaTarget, Converter={StaticResource BoolToVis}}">
+                        <StackPanel>
+                            <TextBlock Text="Lumia phone · in-place deployment" Style="{StaticResource H2}" Margin="0,0,0,6"/>
+                            <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource Fg.Secondary}"
+                                       Text="Like WOA Deployer: the phone's firmware, configuration and device-unique partitions are kept exactly as they are. Only Windows 10 Mobile's MainOS and Data are removed (your phone data is erased) and SYSTEM, MSR and Windows are created in the space they free. The bootloader must already be unlocked with WPinternals."/>
+
+                            <TextBlock Text="Phone model" Style="{StaticResource Caption}" Margin="0,12,0,4"/>
+                            <ComboBox ItemsSource="{Binding LumiaModels}" SelectedItem="{Binding SelectedLumiaModel}"
+                                      DisplayMemberPath="FriendlyName" MaxWidth="360" HorizontalAlignment="Left"/>
+                            <TextBlock Text="LES can't tell a 950 from a 950 XL from its storage. The wrong model's UEFI won't boot, so pick carefully."
+                                       Style="{StaticResource Caption}" Margin="0,4,0,0" TextWrapping="Wrap"/>
+
+                            <TextBlock Text="WOA files (WOA Deployer's &quot;Downloaded&quot; folder)" Style="{StaticResource Caption}" Margin="0,12,0,4"/>
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBox Text="{Binding WoaFolder, UpdateSourceTrigger=PropertyChanged}" VerticalContentAlignment="Center"/>
+                                <Button Grid.Column="1" Content="Browse…" Style="{StaticResource SecondaryButton}" Margin="10,0,0,0"
+                                        Command="{Binding BrowseWoaFolderCommand}"/>
+                            </Grid>
+                            <TextBlock Text="{Binding LumiaPackageSummary}" TextWrapping="Wrap" Margin="0,8,0,0" FontWeight="SemiBold">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="Foreground" Value="{DynamicResource State.Warn}"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding LumiaPackageOk}" Value="True">
+                                                <Setter Property="Foreground" Value="{DynamicResource State.Good}"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+                            <TextBlock Text="{Binding LumiaPackageDetail}" Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,4,0,0"
+                                       Visibility="{Binding LumiaPackageDetail, Converter={StaticResource StrToVis}}"/>
+
+                            <CheckBox Content="Install the Developer Menu (lets you get back into mass-storage mode from the phone's boot menu)"
+                                      IsChecked="{Binding InstallDeveloperMenu}" Margin="0,12,0,0"/>
                         </StackPanel>
                     </Border>
 
@@ -199,7 +243,7 @@
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
-                            <TextBlock Text="diskpart script" Style="{StaticResource Caption}" Margin="0,12,0,4"/>
+                            <TextBlock Text="{Binding PlanScriptCaption}" Style="{StaticResource Caption}" Margin="0,12,0,4"/>
                             <Border Padding="10,8" CornerRadius="6" Background="{DynamicResource Bg.Window}">
                                 <TextBox Text="{Binding PlanScript, Mode=OneWay}" IsReadOnly="True" BorderThickness="0"
                                          Background="Transparent" FontFamily="{StaticResource MonoFont}" FontSize="11.5"
@@ -213,13 +257,20 @@
                     <Border Style="{StaticResource Card}" BorderBrush="{DynamicResource State.Bad}" BorderThickness="1">
                         <StackPanel>
                             <TextBlock Text="5 · Execute deployment" Style="{StaticResource H2}" Margin="0,0,0,6"/>
-                            <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource Fg.Secondary}">
+                            <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource Fg.Secondary}"
+                                       Visibility="{Binding IsLumiaTarget, Converter={StaticResource BoolToVis}}">
+                                <Run Text="This removes Windows 10 Mobile and its data from the phone and installs Windows ARM64 in its place." FontWeight="SemiBold"/>
+                                <Run Text=" Firmware partitions are not touched. It needs Administrator rights, a passed pre-flight, and the exact phrase below; the phone's partition table must still match the one you reviewed. Both copies of the partition table and the phone's boot store are backed up first."/>
+                            </TextBlock>
+                            <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource Fg.Secondary}"
+                                       Visibility="{Binding IsStandardTarget, Converter={StaticResource BoolToVis}}">
                                 <Run Text="This erases the selected disk and writes a fresh Windows ARM64 installation." FontWeight="SemiBold"/>
                                 <Run Text=" It is enabled only after a successful pre-flight, requires Administrator rights, and needs the exact confirmation phrase below. Each destructive step is validated; success is reported only if partitions and boot files are verified on the device."/>
                             </TextBlock>
 
                             <CheckBox Content="I confirm the selected disk is the correct device (acknowledge any target warnings)"
-                                      IsChecked="{Binding AcknowledgeWarnings}" Margin="0,12,0,0"/>
+                                      IsChecked="{Binding AcknowledgeWarnings}" Margin="0,12,0,0"
+                                      Visibility="{Binding IsStandardTarget, Converter={StaticResource BoolToVis}}"/>
 
                             <TextBlock Margin="0,12,0,4" Style="{StaticResource Caption}">
                                 <Run Text="Type to confirm: "/>
@@ -231,7 +282,7 @@
                                     <ColumnDefinition Width="Auto"/>
                                 </Grid.ColumnDefinitions>
                                 <TextBox Text="{Binding ConfirmationToken, UpdateSourceTrigger=PropertyChanged}" VerticalContentAlignment="Center"/>
-                                <Button Grid.Column="1" Content="Erase &amp; deploy" Style="{StaticResource PrimaryButton}"
+                                <Button Grid.Column="1" Content="{Binding DeployButtonText}" Style="{StaticResource PrimaryButton}"
                                         Margin="10,0,0,0" Command="{Binding DeployCommand}"/>
                             </Grid>
 

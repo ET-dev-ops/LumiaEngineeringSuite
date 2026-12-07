@@ -39,6 +39,20 @@ public sealed class AppConfig
         set => _db.SetSetting("thor2Path", value ?? "");
     }
 
+    /// <summary>A WPinternals.exe the user chose; empty = look in the default locations (Desktop, Downloads, …).</summary>
+    public string WpinternalsOverridePath
+    {
+        get => _db.GetSetting("wpinternalsPath") ?? "";
+        set => _db.SetSetting("wpinternalsPath", value ?? "");
+    }
+
+    /// <summary>The FFU last used to point WPinternals' relock at.</summary>
+    public string RelockFfuPath
+    {
+        get => _db.GetSetting("relockFfu") ?? "";
+        set => _db.SetSetting("relockFfu", value ?? "");
+    }
+
     /// <summary>The last firmware folder used for brick recovery.</summary>
     public string RecoveryFolder
     {

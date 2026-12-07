@@ -97,6 +97,14 @@ mass-storage mode). That erased its boot chain and dropped it into Qualcomm EDL 
   - Interrupt boot and the switches are untested on hardware.
   - The engine refuses to talk to the phone while thor2, WPinternals or WDRT run, and Recovery
     Center sets `Suspended` for a whole thor2 run.
+- **Relock (Bootloader & Unlock page).** LES does **not** relock the phone itself: WPinternals' relock
+  writes partitions through its Spec B custom-flash exploit, which LES does not reproduce (requirements
+  and risk in `docs/features/LUMIA_RELOCK.md`). The page reads the lock state from the NOKV security
+  flags (`RelockPhoneState` via `RelockPlanner`), locates WPinternals (`WpinternalsLocator`, a portable
+  exe on the Desktop here), **launches** WPinternals' own relock (suspending `LumiaUefi` so LES doesn't
+  touch the phone while it runs; never kills it), then **verifies on-device** — success = the phone boots
+  back to Windows, and when still readable, reports locked. Note: after the stock-FFU recovery the 950
+  already reports **locked**; its return to flash mode is a stuck flash state, not an unlock.
 - **`WinUsbDevice` must open with `FILE_FLAG_OVERLAPPED`.** Without it `WinUsb_Initialize` fails with
   Win32 error 6 (fixed 2026-12-07; before that no LES WinUSB call could have worked).
 - **`ProcessRunner` kills its child on timeout or cancel.** Never pass either to a thor2 run.

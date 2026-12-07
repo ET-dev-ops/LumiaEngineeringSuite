@@ -93,6 +93,28 @@ WDRT's thor2. Note that this reinstalls Windows 10 Mobile and re-locks the bootl
 2. LES ships no unlock loader, and it never marks a loader as validated. So the report should always
    stay blocked. If it ever shows green "can proceed", report it.
 
+### Relock with WPinternals (the top card on this page)
+
+LES does **not** relock the phone itself — it launches WPinternals' own relock and then verifies the
+result on the device (see `docs/features/LUMIA_RELOCK.md`). Nothing here writes to the phone from LES.
+
+1. Phone in flash mode, WPinternals, WDRT and thor2 closed. Click **Check phone**.
+   - Expect a state line: for your 950 after the stock FFU it should say **"Phone already reports
+     LOCKED"** and explain that a return to flash mode is a stuck flash state, not an unlock.
+   - If WPinternals isn't found, the WPinternals.exe line says so — click **Choose…** and point it at
+     `C:\Users\USER\Desktop\WPinternals.exe`.
+   - Optionally browse to the stock FFU (`H:\RM-1104\…02FAFD_retail_prod_signed.ffu`); the steps then
+     name it.
+2. Click **Launch WPinternals**. LES logs "Launched WPinternals … LES suspended its phone access", and
+   LES stops reading the phone while WPinternals is open.
+3. In WPinternals, run its relock/restore. Let it finish and reboot the phone. **Close WPinternals.**
+4. Click **Verify on phone**.
+   - If WPinternals is still open, LES refuses and asks you to close it (it never closes it for you).
+   - Expect a green **"Relocked — the phone booted Windows"** if the phone is running Windows 10 Mobile,
+     or a red verdict (still unlocked / still in flash) with what to do next.
+   - To read the bootloader flags directly afterwards, boot back into flash mode and use **Phone Info**;
+     the readout should say "Bootloader security: Enabled (bootloader locked)".
+
 ## 5. Recovery Center (Module 6): brick recovery with thor2
 
 This page drives WDRT's `thor2.exe` through the recipe that already revived your 950 by hand. It

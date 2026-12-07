@@ -1,5 +1,7 @@
 using System.Collections.ObjectModel;
+using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using Microsoft.Win32;
 using Wmbe.App.Mvvm;
 using Wmbe.Core.Engines;
@@ -30,6 +32,14 @@ public sealed class BootloaderUnlockViewModel : PageViewModel
         BrowseLoaderCommand = new RelayCommand(BrowseLoader);
         BrowsePatchesCommand = new RelayCommand(BrowsePatches);
         AssessCommand = new RelayCommand(Assess, () => SelectedModel is not null);
+
+        _relockFfuPath = S.Config.RelockFfuPath;
+        RefreshRelockCommand = new AsyncRelayCommand(RefreshRelockAsync);
+        BrowseRelockFfuCommand = new RelayCommand(BrowseRelockFfu);
+        BrowseWpinternalsCommand = new RelayCommand(BrowseWpinternals);
+        LaunchWpinternalsCommand = new AsyncRelayCommand(LaunchWpinternalsAsync,
+            () => Relock is { CanLaunch: true } && !WpinternalsRunning);
+        VerifyRelockCommand = new AsyncRelayCommand(VerifyRelockAsync, () => RelockLaunched);
     }
 
     public ObservableCollection<LumiaModelDescriptor> Models { get; } = new();
@@ -139,5 +149,177 @@ public sealed class BootloaderUnlockViewModel : PageViewModel
     {
         target.Clear();
         foreach (var s in source) target.Add(s);
+    }
+
+    // ===================================== Relock (via WPinternals) =======================================
+    //
+    // LES does not relock the phone itself — WPinternals' relock writes partitions through its Spec B
+    // custom-flash exploit, which LES does not reproduce (docs/features/LUMIA_RELOCK.md). This section reads
+    // the phone's current lock state, launches WPinternals' own relock, and then verifies the result on the
+    // device. While WPinternals runs, LES stops talking to the phone (LumiaUefi.Suspended), and LES never
+    // closes WPinternals for the user.
+
+    private RelockAssessment? _relock;
+    public RelockAssessment? Relock { get => _relock; private set { SetProperty(ref _relock, value); OnPropertyChanged(nameof(HasRelock)); } }
+    public bool HasRelock => Relock is not null;
+
+    public ObservableCollection<string> RelockSteps { get; } = new();
+    public ObservableCollection<string> RelockBlockers { get; } = new();
+
+    private string _relockFfuPath;
+    public string RelockFfuPath
+    {
+        get => _relockFfuPath;
+        set
+        {
+            if (!SetProperty(ref _relockFfuPath, value)) return;
+            S.Config.RelockFfuPath = value ?? "";
+            RebuildRelock();
+        }
+    }
+
+    private string _relockStatus = "";
+    public string RelockStatus { get => _relockStatus; private set => SetProperty(ref _relockStatus, value); }
+
+    private bool _wpinternalsRunning;
+    public bool WpinternalsRunning { get => _wpinternalsRunning; private set { if (SetProperty(ref _wpinternalsRunning, value)) LaunchWpinternalsCommand.RaiseCanExecuteChanged(); } }
+
+    private bool _relockLaunched;
+    public bool RelockLaunched { get => _relockLaunched; private set { if (SetProperty(ref _relockLaunched, value)) VerifyRelockCommand.RaiseCanExecuteChanged(); } }
+
+    private RelockVerdict? _verdict;
+    public RelockVerdict? Verdict { get => _verdict; private set { SetProperty(ref _verdict, value); OnPropertyChanged(nameof(HasVerdict)); } }
+    public bool HasVerdict => Verdict is not null;
+
+    public AsyncRelayCommand RefreshRelockCommand { get; }
+    public RelayCommand BrowseRelockFfuCommand { get; }
+    public RelayCommand BrowseWpinternalsCommand { get; }
+    public AsyncRelayCommand LaunchWpinternalsCommand { get; }
+    public AsyncRelayCommand VerifyRelockCommand { get; }
+
+    // What the last read saw, so the FFU/path can be re-rendered without poking the phone again.
+    private LumiaUefiInfo? _lastInfo;
+    private bool _lastConnected;
+
+    /// <summary>Reads the phone's current state and whether WPinternals is available, and builds the plan.</summary>
+    private async Task RefreshRelockAsync()
+    {
+        // If WPinternals has closed, release the phone again so LES can read it.
+        if (!WpinternalsLocator.IsRunning(Thor2Locator.RunningProcessNames()) && S.LumiaUefi.Suspended)
+            S.LumiaUefi.Suspended = false;
+
+        RelockStatus = "Reading the phone…";
+        _lastInfo = await S.LumiaUefi.ReadInfoAsync();
+        _lastConnected = S.Phone.HasPhone;
+        RebuildRelock();
+        RelockStatus = Relock?.Headline ?? "";
+    }
+
+    /// <summary>Rebuilds the assessment from the last read plus the current FFU/WPinternals paths (no USB I/O).</summary>
+    private void RebuildRelock()
+    {
+        var wp = WpinternalsLocator.Locate(S.Config.WpinternalsOverridePath);
+        var running = Thor2Locator.RunningProcessNames();
+        WpinternalsRunning = WpinternalsLocator.IsRunning(running);
+
+        var info = _lastInfo is { Ok: true } ? _lastInfo : null;
+        var assessment = RelockPlanner.Assess(info, _lastConnected, wp, running,
+            string.IsNullOrWhiteSpace(RelockFfuPath) ? null : RelockFfuPath);
+
+        Relock = assessment;
+        Fill(RelockSteps, assessment.Steps);
+        Fill(RelockBlockers, assessment.Blockers);
+        LaunchWpinternalsCommand.RaiseCanExecuteChanged();
+    }
+
+    private void BrowseRelockFfu()
+    {
+        var dlg = new OpenFileDialog
+        {
+            Title = "Select the phone's stock/profile FFU (read-only)",
+            Filter = "Full flash update (*.ffu)|*.ffu|All files (*.*)|*.*"
+        };
+        if (dlg.ShowDialog() == true) RelockFfuPath = dlg.FileName;
+    }
+
+    private void BrowseWpinternals()
+    {
+        var dlg = new OpenFileDialog
+        {
+            Title = "Select WPinternals.exe",
+            Filter = "WPinternals (WPinternals.exe)|WPinternals.exe;WPInternals.exe|Executables (*.exe)|*.exe"
+        };
+        if (dlg.ShowDialog() == true)
+        {
+            S.Config.WpinternalsOverridePath = dlg.FileName;
+            RebuildRelock();
+        }
+    }
+
+    /// <summary>Launches WPinternals (its relock is GUI-only) after LES lets go of the phone. Never kills it.</summary>
+    private async Task LaunchWpinternalsAsync()
+    {
+        var wp = Relock?.Wpinternals;
+        if (Relock is not { CanLaunch: true } || wp?.Path is null) return;
+
+        // Hand the phone to WPinternals: stop LES's own queries and let any in-flight one release the USB handle.
+        S.LumiaUefi.Suspended = true;
+        for (int i = 0; i < 50 && S.LumiaUefi.IsBusy; i++) await Task.Delay(100);
+        if (S.LumiaUefi.IsBusy)
+        {
+            S.LumiaUefi.Suspended = false;
+            RelockStatus = "Phone Info is still talking to the phone. Wait a moment and try again.";
+            return;
+        }
+
+        try
+        {
+            Process.Start(new ProcessStartInfo(wp.Path) { UseShellExecute = true });
+            RelockLaunched = true;
+            WpinternalsRunning = true;
+            Verdict = null;
+            RelockStatus = "WPinternals launched. Do the relock there, then close WPinternals and click \"Verify on phone\".";
+            S.Log.Info("Relock", $"Launched WPinternals ({wp.Version}) for a relock; LES suspended its phone access.");
+        }
+        catch (Exception ex)
+        {
+            S.LumiaUefi.Suspended = false;
+            RelockStatus = "Couldn't launch WPinternals: " + ex.Message;
+            S.Log.Error("Relock", "Launch failed: " + ex.Message);
+        }
+    }
+
+    /// <summary>After the user relocks in WPinternals and closes it, re-reads the phone and judges the result.</summary>
+    private async Task VerifyRelockAsync()
+    {
+        if (WpinternalsLocator.IsRunning(Thor2Locator.RunningProcessNames()))
+        {
+            RelockStatus = "WPinternals is still running. Finish the relock and close it, then verify (LES won't close it for you).";
+            return;
+        }
+
+        S.LumiaUefi.Suspended = false;      // take the phone back
+        RelockStatus = "Checking the phone…";
+        await S.Phone.RefreshAsync();
+
+        var runningWindows = S.Phone.Phones.Any(p => p.Mode == LumiaConnectionMode.Normal);
+        LumiaUefiInfo? flash = null;
+        bool stillInFlash = S.Phone.FlashPhone is not null;
+        if (stillInFlash)
+        {
+            flash = await S.LumiaUefi.ReadInfoAsync();
+            if (flash is { Ok: true, App: LumiaUefiApp.FlashApp }) { } else flash = null;
+        }
+
+        var verdict = RelockPlanner.Verify(flash, runningWindows, stillInFlash);
+        Verdict = verdict;
+        RelockStatus = verdict.Headline;
+        S.Log.Info("Relock", verdict.Ok
+            ? "Relock verified on device: " + verdict.Headline
+            : "Relock not confirmed: " + verdict.Headline);
+
+        _lastInfo = flash;
+        _lastConnected = S.Phone.HasPhone;
+        RebuildRelock();
     }
 }

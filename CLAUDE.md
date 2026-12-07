@@ -18,7 +18,13 @@ dotnet test tests\WMBE.Core.Tests\WMBE.Core.Tests.csproj
 dotnet publish src\WMBE.App\WMBE.App.csproj -c Release -o artifacts\publish
 .\scripts\install.ps1 -Force          # per-user install to %LOCALAPPDATA%\Programs\LumiaEngineeringSuite (close LES first)
 & "$env:LOCALAPPDATA\Programs\LumiaEngineeringSuite\WMBE.exe" --selfcheck   # writes %TEMP%\wmbe-selfcheck.txt
+.\scripts\build-installer.ps1         # artifacts\installer\LumiaEngineeringSuite-<ver>-Setup.exe (+ .sha256)
 ```
+
+The installer (`installer/LesSetup`, WinForms, framework-dependent) embeds the published app as a
+zip. It installs per user to the same folder as `install.ps1`, adds an Apps & features entry
+(`Uninstall LES.exe`), and supports `/quiet`, `/dir=`, `/nodesktop` and `/uninstall`. Uninstall keeps
+app data. It refuses to run while `WMBE` is running; never close LES for it.
 
 Any code that touches a disk or a phone needs LES to be running as Administrator.
 
@@ -53,18 +59,20 @@ mass-storage mode). That erased its boot chain and dropped it into Qualcomm EDL 
 
 ## State (2026-12-07)
 
-- **Branch `lumia-deploy-safety`** (not merged into `main`, not pushed):
+- **Branch `lumia-deploy-safety`** is pushed to `origin` (github.com/ET-dev-ops/LumiaEngineeringSuite)
+  but not merged into `main`. `718f1d1` holds everything below. The v0.6.0 Setup is a GitHub
+  pre-release built from this branch.
   - `5383a00` Stage C/D engines
   - `7481b3a` phone-storage guard
   - `320ec06` in-place Lumia WOA deploy and manual BCD fallback
-- **Uncommitted on the branch:** Stage C/D UI pages (Bootloader & Unlock, Backup & Restore) and
+- **On the branch:** Stage C/D UI pages (Bootloader & Unlock, Backup & Restore) and
   the **brick recovery** Recovery Center, which drives WDRT's `thor2.exe` (spec and its corrections:
   `docs/features/LUMIA_BRICK_RECOVERY.md`). Recovery logic is in `RecoveryPlanner`,
   `RecoveryPackageValidator`, `Thor2OutputParser`, `Thor2Commands`, `Thor2Locator` and
   `BrickRecoveryEngine`, tested against the real logs in `tests/WMBE.Core.Tests/Fixtures/thor2/`.
   It has not yet run end-to-end from LES on the phone. The user's test steps are in
   `docs/ON_DEVICE_TEST_PROCEDURES.md`.
-- **Also uncommitted: app-wide phone detection and menu reorganisation.**
+- **App-wide phone detection and menu reorganisation.**
   - `PhoneMonitor` (App) re-scans on every `WM_DEVICECHANGE` through `PnpEnumerator` (SetupAPI, ~60 ms).
   - The model comes from the USB name when W10M runs, and from `product.dat` on the DPP partition in
     mass-storage mode (`LumiaPhoneIdentity` + read-only `FatReader`, WOA Deployer's method).

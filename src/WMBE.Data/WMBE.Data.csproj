@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <RootNamespace>Wmbe.Data</RootNamespace>
+    <AssemblyName>WMBE.Data</AssemblyName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- SQLite for local project / catalog metadata. bundle_e_sqlite3 ships the
+         native library so no separate SQLite install is required. -->
+    <PackageReference Include="Microsoft.Data.Sqlite" Version="8.0.10" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\WMBE.Core\WMBE.Core.csproj" />
+  </ItemGroup>
+
+</Project>

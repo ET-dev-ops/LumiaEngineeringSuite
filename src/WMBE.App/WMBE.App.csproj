@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <RootNamespace>Wmbe.App</RootNamespace>
+    <AssemblyName>WMBE</AssemblyName>
+    <UseWPF>true</UseWPF>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>les.ico</ApplicationIcon>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Bundled so the WPF windows can use it for the title bar/taskbar, in addition to the exe icon. -->
+    <Resource Include="les.ico" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\WMBE.Core\WMBE.Core.csproj" />
+    <ProjectReference Include="..\WMBE.Data\WMBE.Data.csproj" />
+  </ItemGroup>
+
+</Project>

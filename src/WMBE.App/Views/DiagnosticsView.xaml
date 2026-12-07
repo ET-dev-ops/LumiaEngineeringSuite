@@ -1,0 +1,96 @@
+<UserControl x:Class="Wmbe.App.Views.DiagnosticsView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Grid Margin="24,20,24,16">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+
+        <!-- Header -->
+        <StackPanel Grid.Row="0" Margin="0,0,0,12">
+            <TextBlock Text="Device Diagnostics &amp; Recovery" Style="{StaticResource PageTitle}"/>
+            <TextBlock Text="Analyze a WOA deployment log for boot and partition failures (read-only)."
+                       Style="{StaticResource Caption}" Margin="0,2,0,0"/>
+        </StackPanel>
+
+        <!-- Log selection -->
+        <Border Grid.Row="1" Style="{StaticResource Card}" Margin="0,0,0,12">
+            <StackPanel>
+                <TextBlock Text="Deployment log" Style="{StaticResource H2}" Margin="0,0,0,10"/>
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <TextBox Text="{Binding LogPath, UpdateSourceTrigger=PropertyChanged}" VerticalContentAlignment="Center"/>
+                    <Button Grid.Column="1" Content="Browse…" Style="{StaticResource SecondaryButton}" Margin="10,0,0,0" Command="{Binding BrowseCommand}"/>
+                    <Button Grid.Column="2" Content="Analyze" Style="{StaticResource PrimaryButton}" Margin="10,0,0,0" Command="{Binding AnalyzeCommand}"/>
+                </Grid>
+            </StackPanel>
+        </Border>
+
+        <!-- Verdict banner -->
+        <Border Grid.Row="2" Style="{StaticResource Card}" Margin="0,0,0,12">
+            <StackPanel>
+                <StackPanel Orientation="Horizontal">
+                    <Ellipse Width="12" Height="12" VerticalAlignment="Center"
+                             Fill="{Binding Verdict, Converter={StaticResource VerdictBrush}}"/>
+                    <TextBlock Text="{Binding VerdictText}" Style="{StaticResource H2}" FontSize="16" Margin="10,0,0,0" VerticalAlignment="Center"/>
+                </StackPanel>
+                <TextBlock Text="{Binding Summary}" Style="{StaticResource Caption}" Margin="22,4,0,0"/>
+
+                <!-- Timeline -->
+                <ItemsControl ItemsSource="{Binding Timeline}" Margin="22,10,0,0">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <StackPanel Orientation="Horizontal" Margin="0,2">
+                                <Ellipse Width="8" Height="8" VerticalAlignment="Center"
+                                         Fill="{Binding Status, Converter={StaticResource StageBrush}}"/>
+                                <TextBlock Text="{Binding Name}" Width="190" Margin="8,0,0,0" VerticalAlignment="Center"/>
+                                <TextBlock Text="{Binding Detail}" Style="{StaticResource Caption}" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </StackPanel>
+        </Border>
+
+        <!-- Findings -->
+        <ScrollViewer Grid.Row="3" VerticalScrollBarVisibility="Auto">
+            <StackPanel>
+                <TextBlock Text="Findings" Style="{StaticResource H2}" Margin="0,0,0,8"
+                           Visibility="{Binding HasAnalysis, Converter={StaticResource BoolToVis}}"/>
+                <ItemsControl ItemsSource="{Binding Findings}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Border Style="{StaticResource Card}" Margin="0,0,0,8" Padding="14,12">
+                                <StackPanel>
+                                    <StackPanel Orientation="Horizontal">
+                                        <Border Style="{StaticResource Pill}" Background="{Binding Severity, Converter={StaticResource SeverityBrush}}">
+                                            <TextBlock Text="{Binding SeverityText}" Foreground="White" FontSize="11" FontWeight="SemiBold"/>
+                                        </Border>
+                                        <TextBlock Text="{Binding Title}" FontWeight="SemiBold" Margin="10,0,0,0" VerticalAlignment="Center" TextWrapping="Wrap"/>
+                                    </StackPanel>
+                                    <TextBlock Text="{Binding Detail}" Style="{StaticResource Caption}" Foreground="{DynamicResource Fg.Secondary}"
+                                               TextWrapping="Wrap" Margin="0,8,0,0"/>
+                                    <Border Margin="0,8,0,0" Padding="10,6" CornerRadius="6" Background="{DynamicResource Bg.Window}">
+                                        <TextBlock Text="{Binding Evidence}" FontFamily="{StaticResource MonoFont}" FontSize="11.5"
+                                                   Foreground="{DynamicResource Fg.Muted}" TextWrapping="Wrap"/>
+                                    </Border>
+                                    <TextBlock Margin="0,8,0,0" TextWrapping="Wrap">
+                                        <Run Text="Fix: " FontWeight="SemiBold" Foreground="{DynamicResource Accent}"/>
+                                        <Run Text="{Binding Recommendation, Mode=OneWay}" Foreground="{DynamicResource Fg.Secondary}"/>
+                                    </TextBlock>
+                                </StackPanel>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </StackPanel>
+        </ScrollViewer>
+    </Grid>
+</UserControl>

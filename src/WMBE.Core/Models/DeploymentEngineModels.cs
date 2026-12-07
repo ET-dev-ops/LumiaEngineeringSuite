@@ -1,0 +1,134 @@
+namespace Wmbe.Core.Models;
+
+/// <summary>How a deployment run should behave.</summary>
+public enum DeploymentMode
+{
+    /// <summary>Non-destructive: enumerate/classify disks, validate the image, build and validate the
+    /// plan. Writes nothing. Always safe to run.</summary>
+    Preflight,
+    /// <summary>Destructive: actually partitions, applies the image and writes boot config. Requires a
+    /// matching confirmation token, admin rights and a passed pre-flight.</summary>
+    Execute
+}
+
+/// <summary>Safety classification of a candidate physical disk.</summary>
+public enum DiskSafety
+{
+    EligibleTarget,       // A removable disk of plausible size that is not the host system/boot disk.
+    EligibleWithWarning,  // Usable but unusual (non-USB bus, or unusually large) — extra caution.
+    TooSmall,             // Below the minimum size for Windows ARM64.
+    Blocked               // Must never be written to (host system/boot disk, or read-only).
+}
+
+/// <summary>A physical disk on the host, with the facts needed to judge whether it is a safe target.</summary>
+public sealed class PhysicalDiskInfo
+{
+    public int Number { get; set; }
+    public string FriendlyName { get; set; } = "";
+    public long SizeBytes { get; set; }
+    public string? BusType { get; set; }
+    public bool IsBoot { get; set; }
+    public bool IsSystem { get; set; }
+    public bool IsReadOnly { get; set; }
+    public string? PartitionStyle { get; set; }
+
+    public bool IsUsb => string.Equals(BusType, "USB", StringComparison.OrdinalIgnoreCase);
+    public double SizeGb => Math.Round(SizeBytes / (1024d * 1024 * 1024), 1);
+
+    public DiskSafety Safety { get; set; }
+    public string SafetyReason { get; set; } = "";
+
+    public string DisplayName =>
+        $"Disk {Number} — {FriendlyName} · {SizeGb:N1} GB · {BusType ?? "?"}"
+        + (IsBoot || IsSystem ? " · SYSTEM/BOOT" : "");
+}
+
+/// <summary>One partition in a planned layout (not yet created).</summary>
+public sealed class PlannedPartition
+{
+    public string Name { get; set; } = "";
+    public string Type { get; set; } = "";         // EFI System / MSR / Primary
+    public string? FileSystem { get; set; }        // FAT32 / (none) / NTFS
+    public long SizeBytes { get; set; }            // 0 = use remaining space
+    public string? Letter { get; set; }
+
+    public string SizeText => SizeBytes == 0
+        ? "remaining"
+        : SizeBytes >= 1024L * 1024 * 1024
+            ? $"{Math.Round(SizeBytes / (1024d * 1024 * 1024), 1):N1} GB"
+            : $"{Math.Round(SizeBytes / (1024d * 1024), 0):N0} MB";
+}
+
+/// <summary>A proposed GPT layout for a target disk, plus the exact diskpart script that would create it.</summary>
+public sealed class PartitionPlan
+{
+    public int DiskNumber { get; set; }
+    public long DiskSizeBytes { get; set; }
+    public List<PlannedPartition> Partitions { get; } = new();
+    public string DiskPartScript { get; set; } = "";
+    public List<string> Warnings { get; } = new();
+    public bool IsValid { get; set; }
+
+    public double DiskSizeGb => Math.Round(DiskSizeBytes / (1024d * 1024 * 1024), 1);
+}
+
+/// <summary>User-supplied configuration for a deployment run.</summary>
+public sealed class DeploymentConfig
+{
+    public string ImagePath { get; set; } = "";
+    public int ImageIndex { get; set; } = 1;
+    public int TargetDiskNumber { get; set; } = -1;
+    public DeploymentMode Mode { get; set; } = DeploymentMode.Preflight;
+    public bool Compact { get; set; } = true;             // DISM /Compact — phones have little storage.
+    public bool AcknowledgeWarnings { get; set; }         // required to proceed on EligibleWithWarning.
+    public string? ConfirmationToken { get; set; }        // must equal the disk's required token to execute.
+}
+
+/// <summary>Status of a single pipeline stage.</summary>
+public enum DeploymentStageStatus { Pending, Running, Ok, Failed, Skipped }
+
+/// <summary>Outcome of one pipeline stage.</summary>
+public sealed class DeploymentStageResult
+{
+    public string Name { get; set; } = "";
+    public DeploymentStageStatus Status { get; set; } = DeploymentStageStatus.Pending;
+    public string Detail { get; set; } = "";
+    public int? ExitCode { get; set; }
+    public string? Evidence { get; set; }
+
+    public string StatusText => Status switch
+    {
+        DeploymentStageStatus.Ok => "Ok",
+        DeploymentStageStatus.Failed => "Failed",
+        DeploymentStageStatus.Running => "Running",
+        DeploymentStageStatus.Skipped => "Skipped",
+        _ => "Pending"
+    };
+}
+
+/// <summary>Overall outcome of a deployment run.</summary>
+public enum DeploymentOutcome { NotRun, Preflighted, Succeeded, Failed, Aborted }
+
+/// <summary>Result of the boot-configuration stage (the stage that fails in the diagnosed WOA bug).</summary>
+public enum BootConfigResult
+{
+    Ok,
+    FailedBadExeFormat,  // bcdboot exit 193 (ERROR_BAD_EXE_FORMAT) — host/target architecture mismatch.
+    FailedOther,
+    MissingBootFiles     // bcdboot "succeeded" but the ESP lacks BCD / boot manager.
+}
+
+/// <summary>Result of a full deployment run (pre-flight or execute).</summary>
+public sealed class DeploymentRunResult
+{
+    public DeploymentOutcome Outcome { get; set; } = DeploymentOutcome.NotRun;
+    public List<DeploymentStageResult> Stages { get; } = new();
+    public PartitionPlan? Plan { get; set; }
+    public string Summary { get; set; } = "";
+    public List<string> Warnings { get; } = new();
+
+    public bool PartitionsValidated { get; set; }
+    public bool BootFilesValidated { get; set; }
+
+    public bool Succeeded => Outcome == DeploymentOutcome.Succeeded;
+}

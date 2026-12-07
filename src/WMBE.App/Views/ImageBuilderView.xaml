@@ -1,0 +1,108 @@
+<UserControl x:Class="Wmbe.App.Views.ImageBuilderView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Grid Margin="24,20,24,16">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+
+        <StackPanel Grid.Row="0" Margin="0,0,0,14">
+            <TextBlock Text="ARM64 Image Builder" Style="{StaticResource PageTitle}"/>
+            <TextBlock Text="{Binding Note}" Style="{StaticResource Caption}" Margin="0,2,0,0" TextWrapping="Wrap"/>
+        </StackPanel>
+
+        <Border Grid.Row="1" Style="{StaticResource Card}" Margin="0,0,0,12">
+            <StackPanel>
+                <Grid Margin="0,0,0,8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <TextBox Text="{Binding SourceImagePath, UpdateSourceTrigger=PropertyChanged}" VerticalContentAlignment="Center" ToolTip="install.wim / install.esd"/>
+                    <Button Grid.Column="1" Content="Browse…" Style="{StaticResource SecondaryButton}" Margin="10,0,0,0" Command="{Binding BrowseCommand}"/>
+                </Grid>
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="120"/>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="220"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Text="Edition index" VerticalAlignment="Center" Margin="0,0,8,0" Foreground="{DynamicResource Fg.Secondary}"/>
+                    <TextBox Grid.Column="1" Text="{Binding EditionIndex}" VerticalContentAlignment="Center"/>
+                    <TextBlock Grid.Column="2" Text="Profile" VerticalAlignment="Center" Margin="14,0,8,0" Foreground="{DynamicResource Fg.Secondary}"/>
+                    <ComboBox Grid.Column="3" ItemsSource="{Binding Profiles}" SelectedItem="{Binding Profile}"/>
+                    <CheckBox Grid.Column="4" Margin="16,0,0,0" Content="Allow servicing (admin)" IsChecked="{Binding AllowServicing}" VerticalAlignment="Center"/>
+                    <Button Grid.Column="5" Content="Run build" Style="{StaticResource PrimaryButton}" Command="{Binding RunCommand}"/>
+                </Grid>
+                <Grid Margin="0,10,0,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Text="Export to" VerticalAlignment="Center" Margin="0,0,8,0" Foreground="{DynamicResource Fg.Secondary}"/>
+                    <TextBox Grid.Column="1" Text="{Binding ExportImagePath, UpdateSourceTrigger=PropertyChanged}" VerticalContentAlignment="Center" ToolTip="Optional: export the committed image to a fresh .wim. Leave blank to keep the working copy."/>
+                    <Button Grid.Column="2" Content="Browse…" Style="{StaticResource SecondaryButton}" Margin="10,0,0,0" Command="{Binding BrowseExportCommand}"/>
+                </Grid>
+
+                <Grid Margin="0,12,0,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Text="ARM64 / Lumia WOA drivers to integrate" VerticalAlignment="Center" Foreground="{DynamicResource Fg.Secondary}"/>
+                    <StackPanel Grid.Column="1" Orientation="Horizontal">
+                        <Button Content="Add folder…" Style="{StaticResource SecondaryButton}" Command="{Binding AddDriverFolderCommand}"/>
+                        <Button Content="Add .inf…" Style="{StaticResource SecondaryButton}" Margin="8,0,0,0" Command="{Binding AddDriverFilesCommand}"/>
+                        <Button Content="Remove" Style="{StaticResource SecondaryButton}" Margin="8,0,0,0" Command="{Binding RemoveDriverCommand}"/>
+                    </StackPanel>
+                </Grid>
+                <ListBox ItemsSource="{Binding DriverPaths}" SelectedItem="{Binding SelectedDriver}" MaxHeight="96" Margin="0,6,0,0"/>
+
+                <Grid Margin="0,12,0,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <TextBlock VerticalAlignment="Center" Foreground="{DynamicResource Fg.Secondary}">
+                        <Run Text="Queued optimizations: "/><Run Text="{Binding QueuedOptimizations.Count, Mode=OneWay}"/><Run Text="  — ticked on the Optimization page; the build applies exactly these."/>
+                    </TextBlock>
+                    <Button Grid.Column="1" Content="Clear" Style="{StaticResource SecondaryButton}" Command="{Binding ClearOptimizationsCommand}"/>
+                </Grid>
+                <ListBox ItemsSource="{Binding QueuedOptimizations}" MaxHeight="80" Margin="0,6,0,0">
+                    <ListBox.ItemTemplate>
+                        <DataTemplate>
+                            <TextBlock>
+                                <Run Text="{Binding Category, Mode=OneWay}"/><Run Text=": "/><Run Text="{Binding Title, Mode=OneWay}"/>
+                            </TextBlock>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+
+                <TextBlock Margin="0,8,0,0" Style="{StaticResource Caption}">
+                    <Run Text="Workspace: "/><Run Text="{Binding WorkspacePath, Mode=OneWay}"/>
+                </TextBlock>
+            </StackPanel>
+        </Border>
+
+        <Border Grid.Row="2" Style="{StaticResource Pill}" HorizontalAlignment="Left" Margin="0,0,0,12">
+            <TextBlock Text="{Binding Summary}" TextWrapping="Wrap" Foreground="{DynamicResource Fg.Secondary}"/>
+        </Border>
+
+        <Border Grid.Row="3" Style="{StaticResource Card}" Padding="0">
+            <DataGrid ItemsSource="{Binding Steps}" BorderThickness="0">
+                <DataGrid.Columns>
+                    <DataGridTextColumn Header="Step" Binding="{Binding Name}" Width="*"/>
+                    <DataGridTextColumn Header="Status" Binding="{Binding Status}" Width="130"/>
+                    <DataGridTextColumn Header="Detail" Binding="{Binding Detail}" Width="2*"/>
+                </DataGrid.Columns>
+            </DataGrid>
+        </Border>
+    </Grid>
+</UserControl>

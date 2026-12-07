@@ -1,0 +1,207 @@
+<UserControl x:Class="Wmbe.App.Views.DashboardView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Grid Margin="24,20,24,16">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+
+        <!-- Header -->
+        <Grid Grid.Row="0" Margin="0,0,0,16">
+            <StackPanel>
+                <TextBlock Text="Dashboard" Style="{StaticResource PageTitle}"/>
+                <TextBlock Text="{Binding Status}" Style="{StaticResource Caption}" Margin="0,2,0,0"/>
+            </StackPanel>
+            <Button Content="Refresh" Style="{StaticResource SecondaryButton}" HorizontalAlignment="Right"
+                    VerticalAlignment="Top" Command="{Binding RefreshCommand}"/>
+        </Grid>
+
+        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+            <StackPanel>
+                <!-- Disk warning -->
+                <Border Style="{StaticResource Card}" Margin="0,0,0,14" Background="#2A1E12" BorderBrush="{DynamicResource State.Warn}"
+                        Visibility="{Binding DiskWarning, Converter={StaticResource StrToVis}}">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="&#xE7BA;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="18"
+                                   Foreground="{DynamicResource State.Warn}" VerticalAlignment="Center"/>
+                        <TextBlock Text="{Binding DiskWarning}" Margin="12,0,0,0" TextWrapping="Wrap" VerticalAlignment="Center"
+                                   Foreground="{DynamicResource Fg.Primary}"/>
+                    </StackPanel>
+                </Border>
+
+                <!-- Workspace storage -->
+                <Border Style="{StaticResource Card}" Margin="0,0,0,14">
+                    <StackPanel>
+                        <Grid>
+                            <StackPanel Orientation="Horizontal">
+                                <Ellipse Width="11" Height="11" VerticalAlignment="Center" Fill="{Binding WsStatus, Converter={StaticResource StorageBrush}}"/>
+                                <TextBlock Text="Workspace storage" Style="{StaticResource H2}" Margin="9,0,0,0" VerticalAlignment="Center"/>
+                            </StackPanel>
+                            <Button Content="Manage Workspace" Style="{StaticResource PrimaryButton}" Padding="12,5"
+                                    HorizontalAlignment="Right" Command="{Binding ManageWorkspaceCommand}"/>
+                        </Grid>
+                        <TextBlock Text="{Binding WorkspaceLocation}" Margin="0,10,0,0" FontFamily="{StaticResource MonoFont}" TextTrimming="CharacterEllipsis"/>
+                        <UniformGrid Rows="1" Columns="4" Margin="0,12,0,0">
+                            <StackPanel>
+                                <TextBlock Text="DRIVE" Style="{StaticResource Caption}"/>
+                                <TextBlock Text="{Binding WorkspaceDrive}" FontWeight="SemiBold" Margin="0,4,0,0"/>
+                            </StackPanel>
+                            <StackPanel>
+                                <TextBlock Text="CAPACITY" Style="{StaticResource Caption}"/>
+                                <TextBlock Text="{Binding WsTotalGb, StringFormat={}{0:N1} GB}" FontWeight="SemiBold" Margin="0,4,0,0"/>
+                            </StackPanel>
+                            <StackPanel>
+                                <TextBlock Text="AVAILABLE" Style="{StaticResource Caption}"/>
+                                <TextBlock Text="{Binding WsFreeGb, StringFormat={}{0:N1} GB}" FontWeight="SemiBold" Margin="0,4,0,0"
+                                           Foreground="{Binding WsStatus, Converter={StaticResource StorageBrush}}"/>
+                            </StackPanel>
+                            <StackPanel>
+                                <TextBlock Text="WORKSPACE USAGE" Style="{StaticResource Caption}"/>
+                                <TextBlock Text="{Binding WsUsageGb, StringFormat={}{0:N2} GB}" FontWeight="SemiBold" Margin="0,4,0,0"/>
+                            </StackPanel>
+                        </UniformGrid>
+                        <TextBlock Text="{Binding WsStatusText}" Margin="0,10,0,0" TextWrapping="Wrap" Foreground="{DynamicResource Fg.Secondary}"/>
+                    </StackPanel>
+                </Border>
+
+                <!-- Metric cards -->
+                <UniformGrid Rows="1" Columns="4" Margin="0,0,0,14">
+                    <Border Style="{StaticResource Card}" Margin="0,0,7,0">
+                        <StackPanel>
+                            <TextBlock Text="OPERATING SYSTEM" Style="{StaticResource Caption}"/>
+                            <TextBlock Text="{Binding Env.OsArchitecture}" Style="{StaticResource Metric}" Margin="0,4,0,0"/>
+                            <TextBlock Text="{Binding Env.OsCaption}" Style="{StaticResource Caption}" TextTrimming="CharacterEllipsis"/>
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource Card}" Margin="7,0">
+                        <StackPanel>
+                            <TextBlock Text="MEMORY" Style="{StaticResource Caption}"/>
+                            <TextBlock Style="{StaticResource Metric}" Margin="0,4,0,0">
+                                <Run Text="{Binding Env.TotalRamGb, Mode=OneWay, StringFormat=N0}"/><Run Text=" GB"/>
+                            </TextBlock>
+                            <TextBlock Text="Total physical RAM" Style="{StaticResource Caption}"/>
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource Card}" Margin="7,0">
+                        <StackPanel>
+                            <TextBlock Text="CPU" Style="{StaticResource Caption}"/>
+                            <TextBlock Style="{StaticResource Metric}" Margin="0,4,0,0">
+                                <Run Text="{Binding Env.LogicalCores, Mode=OneWay}"/><Run Text=" threads"/>
+                            </TextBlock>
+                            <TextBlock Text="{Binding Env.CpuName}" Style="{StaticResource Caption}" TextTrimming="CharacterEllipsis"/>
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource Card}" Margin="7,0,0,0">
+                        <StackPanel>
+                            <TextBlock Text="LAST BUILD" Style="{StaticResource Caption}"/>
+                            <TextBlock Text="{Binding LastBuild}" Margin="0,8,0,0" TextWrapping="Wrap" FontWeight="SemiBold"/>
+                        </StackPanel>
+                    </Border>
+                </UniformGrid>
+
+                <Grid Margin="0,0,0,14">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+
+                    <!-- Totals -->
+                    <Border Grid.Column="0" Style="{StaticResource Card}" Margin="0,0,7,0">
+                        <StackPanel>
+                            <Grid>
+                                <TextBlock Text="Image / system totals (live)" Style="{StaticResource H2}"/>
+                                <Button Content="Scan totals" Style="{StaticResource SecondaryButton}" Padding="10,5"
+                                        HorizontalAlignment="Right" Command="{Binding ScanTotalsCommand}"/>
+                            </Grid>
+                            <UniformGrid Rows="1" Columns="3" Margin="0,14,0,0">
+                                <StackPanel>
+                                    <TextBlock Text="{Binding PackagesCount, TargetNullValue=—}" Style="{StaticResource Metric}" FontSize="22"/>
+                                    <TextBlock Text="Components" Style="{StaticResource Caption}"/>
+                                </StackPanel>
+                                <StackPanel>
+                                    <TextBlock Text="{Binding ServicesCount, TargetNullValue=—}" Style="{StaticResource Metric}" FontSize="22"/>
+                                    <TextBlock Text="Services" Style="{StaticResource Caption}"/>
+                                </StackPanel>
+                                <StackPanel>
+                                    <TextBlock Text="{Binding DriversCount, TargetNullValue=—}" Style="{StaticResource Metric}" FontSize="22"/>
+                                    <TextBlock Text="Drivers" Style="{StaticResource Caption}"/>
+                                </StackPanel>
+                            </UniformGrid>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- System detail -->
+                    <Border Grid.Column="1" Style="{StaticResource Card}" Margin="7,0,0,0">
+                        <StackPanel>
+                            <TextBlock Text="System environment" Style="{StaticResource H2}" Margin="0,0,0,10"/>
+                            <Grid>
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="150"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/>
+                                </Grid.RowDefinitions>
+                                <TextBlock Text="OS build" Style="{StaticResource Caption}" Grid.Row="0"/>
+                                <TextBlock Text="{Binding Env.OsVersion}" Grid.Row="0" Grid.Column="1"/>
+                                <TextBlock Text="Host architecture" Style="{StaticResource Caption}" Grid.Row="1"/>
+                                <TextBlock Text="{Binding Env.OsArchitecture}" Grid.Row="1" Grid.Column="1"/>
+                                <TextBlock Text="Process arch" Style="{StaticResource Caption}" Grid.Row="2"/>
+                                <TextBlock Text="{Binding Env.ProcessArchitecture}" Grid.Row="2" Grid.Column="1"/>
+                                <TextBlock Text="PowerShell" Style="{StaticResource Caption}" Grid.Row="3"/>
+                                <TextBlock Text="{Binding Env.PowerShellVersion}" Grid.Row="3" Grid.Column="1"/>
+                            </Grid>
+                        </StackPanel>
+                    </Border>
+                </Grid>
+
+                <!-- Disks -->
+                <Border Style="{StaticResource Card}" Margin="0,0,0,14">
+                    <StackPanel>
+                        <TextBlock Text="Fixed disks" Style="{StaticResource H2}" Margin="0,0,0,10"/>
+                        <ItemsControl ItemsSource="{Binding Disks}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Grid Margin="0,5">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="60"/>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="170"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="{Binding Drive}" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                        <ProgressBar Grid.Column="1" Height="10" Minimum="0" Maximum="{Binding SizeGb, Mode=OneWay}" Value="{Binding UsedGb, Mode=OneWay}"
+                                                     Background="{DynamicResource Bg.CardAlt}" Foreground="{DynamicResource Accent}" BorderThickness="0"/>
+                                        <TextBlock Grid.Column="2" VerticalAlignment="Center" HorizontalAlignment="Right" Style="{StaticResource Caption}">
+                                            <Run Text="{Binding FreeGb, Mode=OneWay, StringFormat=N1}"/><Run Text=" GB free of "/><Run Text="{Binding SizeGb, Mode=OneWay, StringFormat=N0}"/><Run Text=" GB"/>
+                                        </TextBlock>
+                                    </Grid>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </Border>
+
+                <!-- Toolchain -->
+                <Border Style="{StaticResource Card}">
+                    <StackPanel>
+                        <TextBlock Text="Toolchain" Style="{StaticResource H2}" Margin="0,0,0,10"/>
+                        <DataGrid ItemsSource="{Binding Tools}" MaxHeight="340">
+                            <DataGrid.Columns>
+                                <DataGridTemplateColumn Header="" Width="36">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <Ellipse Width="9" Height="9" HorizontalAlignment="Center"
+                                                     Fill="{Binding Found, Converter={StaticResource BoolToStateBrush}}"/>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                                <DataGridTextColumn Header="Tool" Binding="{Binding Name}" Width="230"/>
+                                <DataGridTextColumn Header="Version" Binding="{Binding Version}" Width="140"/>
+                                <DataGridTextColumn Header="Required" Binding="{Binding RequiredForCurrentRelease}" Width="80"/>
+                                <DataGridTextColumn Header="Path / note" Binding="{Binding Path}" Width="*"/>
+                            </DataGrid.Columns>
+                        </DataGrid>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+        </ScrollViewer>
+    </Grid>
+</UserControl>

@@ -1,0 +1,34 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <!-- WMBE Light palette -->
+    <SolidColorBrush x:Key="Bg.Window"   Color="#F3F5F8"/>
+    <SolidColorBrush x:Key="Bg.Sidebar"  Color="#FFFFFF"/>
+    <SolidColorBrush x:Key="Bg.Card"     Color="#FFFFFF"/>
+    <SolidColorBrush x:Key="Bg.CardAlt"  Color="#F0F3F7"/>
+    <SolidColorBrush x:Key="Bg.Hover"    Color="#E9EEF5"/>
+    <SolidColorBrush x:Key="Bg.Selected" Color="#E3EDFB"/>
+
+    <SolidColorBrush x:Key="Fg.Primary"   Color="#1B2430"/>
+    <SolidColorBrush x:Key="Fg.Secondary" Color="#4A5563"/>
+    <SolidColorBrush x:Key="Fg.Muted"     Color="#7B8694"/>
+
+    <SolidColorBrush x:Key="Border.Default" Color="#D5DBE2"/>
+    <SolidColorBrush x:Key="Border.Strong"  Color="#BCC5D0"/>
+
+    <SolidColorBrush x:Key="Accent"       Color="#2563EB"/>
+    <SolidColorBrush x:Key="Accent.Hover" Color="#1D4ED8"/>
+    <SolidColorBrush x:Key="Accent.Fg"    Color="#FFFFFF"/>
+
+    <SolidColorBrush x:Key="Risk.Low"      Color="#1A7F37"/>
+    <SolidColorBrush x:Key="Risk.Medium"   Color="#9A6700"/>
+    <SolidColorBrush x:Key="Risk.High"     Color="#BC4C00"/>
+    <SolidColorBrush x:Key="Risk.Critical" Color="#CF222E"/>
+    <SolidColorBrush x:Key="Risk.Unknown"  Color="#6E7781"/>
+
+    <SolidColorBrush x:Key="State.Good" Color="#1A7F37"/>
+    <SolidColorBrush x:Key="State.Warn" Color="#9A6700"/>
+    <SolidColorBrush x:Key="State.Bad"  Color="#CF222E"/>
+
+    <SolidColorBrush x:Key="Chart.Fill" Color="#2563EB"/>
+</ResourceDictionary>

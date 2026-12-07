@@ -1,0 +1,73 @@
+<UserControl x:Class="Wmbe.App.Views.DriverManagementView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Grid Margin="24,20,24,16">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+
+        <!-- Header -->
+        <StackPanel Grid.Row="0" Margin="0,0,0,12">
+            <TextBlock Text="Driver Management" Style="{StaticResource PageTitle}"/>
+            <TextBlock Text="Choose a driver source and scan it (read-only). Originals are never modified."
+                       Style="{StaticResource Caption}" Margin="0,2,0,0"/>
+        </StackPanel>
+
+        <!-- Source selection -->
+        <Border Grid.Row="1" Style="{StaticResource Card}" Margin="0,0,0,12">
+            <StackPanel>
+                <TextBlock Text="Driver source" Style="{StaticResource H2}" Margin="0,0,0,10"/>
+                <StackPanel>
+                    <RadioButton Content="Use existing WOA drivers" GroupName="src" Margin="0,0,0,6"
+                                 Foreground="{DynamicResource Fg.Primary}"
+                                 IsChecked="{Binding SourceKind, Converter={StaticResource EnumToBool}, ConverterParameter=WoaDownloaded}"/>
+                    <RadioButton Content="Use extracted Windows 10 Mobile drivers (reference)" GroupName="src" Margin="0,0,0,6"
+                                 Foreground="{DynamicResource Fg.Primary}"
+                                 IsChecked="{Binding SourceKind, Converter={StaticResource EnumToBool}, ConverterParameter=ExtractedMobile}"/>
+                    <RadioButton Content="Use my custom driver workspace" GroupName="src" Margin="0,0,0,6"
+                                 Foreground="{DynamicResource Fg.Primary}"
+                                 IsChecked="{Binding SourceKind, Converter={StaticResource EnumToBool}, ConverterParameter=CustomWorkspace}"/>
+                    <RadioButton Content="Select another driver folder" GroupName="src" Margin="0,0,0,10"
+                                 Foreground="{DynamicResource Fg.Primary}"
+                                 IsChecked="{Binding SourceKind, Converter={StaticResource EnumToBool}, ConverterParameter=CustomFolder}"/>
+                </StackPanel>
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <TextBox Text="{Binding SelectedPath, UpdateSourceTrigger=PropertyChanged}" VerticalContentAlignment="Center"/>
+                    <Button Grid.Column="1" Content="Browse…" Style="{StaticResource SecondaryButton}" Margin="10,0,0,0" Command="{Binding BrowseCommand}"/>
+                    <Button Grid.Column="2" Content="Scan" Style="{StaticResource PrimaryButton}" Margin="10,0,0,0" Command="{Binding ScanCommand}"/>
+                </Grid>
+                <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                    <TextBlock Text="{Binding Summary}" Foreground="{DynamicResource Fg.Secondary}" VerticalAlignment="Center"/>
+                    <TextBlock Text="  ·  scanning…" Foreground="{DynamicResource Fg.Muted}" VerticalAlignment="Center"
+                               Visibility="{Binding IsBusy, Converter={StaticResource BoolToVis}}"/>
+                </StackPanel>
+                <Border Margin="0,10,0,0" Padding="10,8" CornerRadius="7" Background="{DynamicResource Bg.CardAlt}"
+                        Visibility="{Binding HasWarnings, Converter={StaticResource BoolToVis}}">
+                    <TextBlock Text="{Binding Warnings}" TextWrapping="Wrap" Foreground="{DynamicResource State.Warn}" FontSize="12"/>
+                </Border>
+            </StackPanel>
+        </Border>
+
+        <!-- Inventory -->
+        <DataGrid Grid.Row="2" ItemsSource="{Binding Packages}">
+            <DataGrid.Columns>
+                <DataGridTextColumn Header="INF" Binding="{Binding InfName}" Width="2*"/>
+                <DataGridTextColumn Header="Folder" Binding="{Binding RelativeDir}" Width="2*"/>
+                <DataGridTextColumn Header="Category" Binding="{Binding HardwareCategory}" Width="1.3*"/>
+                <DataGridTextColumn Header="Class" Binding="{Binding Class}" Width="1*"/>
+                <DataGridTextColumn Header="Provider" Binding="{Binding Provider}" Width="1.6*"/>
+                <DataGridTextColumn Header="Version" Binding="{Binding Version}" Width="1.2*"/>
+                <DataGridTextColumn Header="Arch" Binding="{Binding ArchitecturesText}" Width="1*"/>
+                <DataGridTextColumn Header="HW IDs" Binding="{Binding HardwareIdCount}" Width="0.7*"/>
+                <DataGridTextColumn Header="Dup" Binding="{Binding IsDuplicate}" Width="0.6*"/>
+            </DataGrid.Columns>
+        </DataGrid>
+    </Grid>
+</UserControl>

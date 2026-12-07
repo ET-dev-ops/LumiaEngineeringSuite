@@ -1,0 +1,70 @@
+# ---- .NET build output ----
+bin/
+obj/
+artifacts/
+[Dd]ebug/
+[Rr]elease/
+x64/
+x86/
+[Ww][Ii][Nn]32/
+[Aa][Rr][Mm]/
+[Aa][Rr][Mm]64/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+
+# ---- Published / packaged output ----
+publish/
+*.appx
+*.appxbundle
+*.msix
+*.msixbundle
+*.nupkg
+*.snupkg
+
+# ---- Test / coverage ----
+[Tt]est[Rr]esult*/
+*.trx
+*.coverage
+*.coverage.xml
+coverage*.json
+coverage*.xml
+coverage*.info
+
+# ---- IDE / tooling ----
+.vs/
+.vscode/
+.idea/
+*.swp
+*~
+
+# ---- OS cruft ----
+Thumbs.db
+ehthumbs.db
+desktop.ini
+$RECYCLE.BIN/
+.DS_Store
+
+# ---- Logs / local state ----
+*.log
+install.json
+
+# ---- Device images / firmware (never commit; large, proprietary, or private) ----
+*.ffu
+*.img
+*.bin
+*.raw
+*.dd
+*.vhd
+*.vhdx
+*.dmp
+*.wim
+*.esd
+
+# ---- Secrets ----
+*.env
+.env
+.env.*
+secrets.json
+appsettings.*.local.json

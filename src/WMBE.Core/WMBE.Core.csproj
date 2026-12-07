@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <RootNamespace>Wmbe.Core</RootNamespace>
+    <AssemblyName>WMBE.Core</AssemblyName>
+    <!-- Core is the backend engine library. No UI. No NuGet dependencies:
+         relies on the BCL, System.Text.Json (shared framework) and process
+         invocation of the inbox DISM / PowerShell tooling verified in the
+         environment report. -->
+  </PropertyGroup>
+
+</Project>

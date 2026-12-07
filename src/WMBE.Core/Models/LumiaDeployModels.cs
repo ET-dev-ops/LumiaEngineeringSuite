@@ -93,6 +93,26 @@ public sealed class LumiaDeployPlan
     public string Summary { get; set; } = "";
 }
 
+/// <summary>
+/// A phone whose in-place deployment was started but not finished (by LES or WOA Deployer): Windows 10
+/// Mobile is gone, and the firmware partitions are followed by exactly one ESP, one MSR and one Windows
+/// partition. "Continue deployment" finishes such a phone without touching its partition table.
+/// </summary>
+public sealed class LumiaResumeState
+{
+    public bool IsValid { get; set; }
+    public List<string> Errors { get; } = new();
+    public Guid DiskGuid { get; set; }
+    public int SectorSize { get; set; } = 512;
+    public LumiaPartitionRef? System { get; set; }
+    public LumiaPartitionRef? Msr { get; set; }
+    public LumiaPartitionRef? Windows { get; set; }
+    public LumiaPartitionRef? EfiEsp { get; set; }
+    public int FirmwarePartitionCount { get; set; }
+    public string LayoutFingerprint { get; set; } = "";
+    public string Summary { get; set; } = "";
+}
+
 /// <summary>User configuration for an in-place Lumia deployment run.</summary>
 public sealed class LumiaDeployConfig
 {

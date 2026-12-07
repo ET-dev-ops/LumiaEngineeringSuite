@@ -75,8 +75,8 @@ public static class LumiaWoaPackageValidator
         }
         if (string.IsNullOrWhiteSpace(folder) || !Directory.Exists(folder))
         {
-            pkg.Missing.Add("Select the WOA files folder (WOA Deployer's \"Downloaded\" folder).");
-            pkg.Summary = "No WOA files folder selected.";
+            pkg.Missing.Add("Choose where the drivers are, or click Download drivers.");
+            pkg.Summary = "No drivers folder yet.";
             return pkg;
         }
 
@@ -123,7 +123,7 @@ public static class LumiaWoaPackageValidator
 
         pkg.Ok = pkg.Missing.Count == 0;
         pkg.Summary = pkg.Ok
-            ? $"WOA files for the {model.FriendlyName} found: UEFI, BootShim and {pkg.DriverFolders.Count} driver packages"
+            ? $"Drivers ready for the {model.FriendlyName}: UEFI, BootShim and {pkg.DriverFolders.Count} driver packages"
               + (pkg.DeveloperMenuFolder is null ? " (no Developer Menu)." : ", plus the Developer Menu.")
             : $"{pkg.Missing.Count} required item(s) missing for the {model.FriendlyName}.";
         return pkg;

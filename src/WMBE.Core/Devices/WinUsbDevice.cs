@@ -11,8 +11,9 @@ namespace Wmbe.Core.Devices;
 /// <para><b>Hardware-pending.</b> This is the one layer in the device stack that cannot be verified
 /// without a connected phone. It is deliberately thin and sits behind <see cref="IUsbDevice"/> so
 /// that every protocol/engine above it is exercised against <c>FakeUsbDevice</c> in tests, and the
-/// native path is proven separately on real hardware. Handles are opened for <i>synchronous</i>
-/// I/O (no <c>FILE_FLAG_OVERLAPPED</c>), which WinUSB supports, with per-pipe transfer timeouts.</para>
+/// native path is proven separately on real hardware. The handle is opened with
+/// <c>FILE_FLAG_OVERLAPPED</c> (WinUSB requires it), and transfers are issued without an OVERLAPPED
+/// structure so they complete synchronously, bounded by per-pipe transfer timeouts.</para>
 /// </summary>
 public sealed class WinUsbDevice : IUsbDevice
 {
@@ -49,7 +50,7 @@ public sealed class WinUsbDevice : IUsbDevice
         {
             d._file = CreateFile(path, GENERIC_READ | GENERIC_WRITE,
                 FILE_SHARE_READ | FILE_SHARE_WRITE, IntPtr.Zero, OPEN_EXISTING,
-                FILE_ATTRIBUTE_NORMAL, IntPtr.Zero);
+                FILE_ATTRIBUTE_NORMAL | FILE_FLAG_OVERLAPPED, IntPtr.Zero);
             if (d._file.IsInvalid)
             {
                 error = $"CreateFile failed (Win32 {Marshal.GetLastWin32Error()}). " +
@@ -152,6 +153,10 @@ public sealed class WinUsbDevice : IUsbDevice
     // Device-path discovery via SetupAPI
     // ------------------------------------------------------------------
 
+    /// <summary>True when a present device exposes <paramref name="interfaceGuid"/> (no handle is opened).</summary>
+    public static bool IsInterfacePresent(Guid interfaceGuid, string? instancePathFilter = null)
+        => FindDevicePath(interfaceGuid, instancePathFilter, out _) is not null;
+
     private static string? FindDevicePath(Guid interfaceGuid, string? filter, out string error)
     {
         error = "";
@@ -196,7 +201,9 @@ public sealed class WinUsbDevice : IUsbDevice
 
     private const uint GENERIC_READ = 0x80000000, GENERIC_WRITE = 0x40000000;
     private const uint FILE_SHARE_READ = 1, FILE_SHARE_WRITE = 2;
-    private const uint OPEN_EXISTING = 3, FILE_ATTRIBUTE_NORMAL = 0x80;
+    // WinUsb_Initialize requires a handle opened with FILE_FLAG_OVERLAPPED (without it: Win32 error 6,
+    // found on the real phone 2026-12-07). Transfers still run synchronously: LES passes no OVERLAPPED.
+    private const uint OPEN_EXISTING = 3, FILE_ATTRIBUTE_NORMAL = 0x80, FILE_FLAG_OVERLAPPED = 0x40000000;
     private const uint DIGCF_PRESENT = 0x02, DIGCF_DEVICEINTERFACE = 0x10;
     private const uint PIPE_TRANSFER_TIMEOUT = 0x03;
     private static readonly IntPtr INVALID_HANDLE_VALUE = new(-1);

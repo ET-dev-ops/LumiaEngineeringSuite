@@ -22,6 +22,13 @@ dotnet publish src\WMBE.App\WMBE.App.csproj -c Release -o artifacts\publish
 
 Any code that touches a disk or a phone needs LES to be running as Administrator.
 
+**The user must start LES themselves** (Start menu or desktop shortcut → right-click → Run as
+administrator) for any phone deployment. Don't launch it from Claude's shell, even with
+`Start-Process -Verb RunAs`. The shell runs in a sandbox job that elevated children inherit, and inside
+it RegLoadKey fails with "The filename or extension is too long". DISM then cannot service the
+image and reports `Failed trying to determine the OS Version. HRESULT=0x80070057` (2026-12-07). The same
+goes for elevated scripts that load offline registry hives: give the user the command to run instead.
+
 ## Hard safety rules (a phone was bricked once, on 2026-12-07)
 
 **What happened:** LES Deploy ran diskpart `clean` on a Lumia 950's internal eMMC (in
@@ -50,9 +57,41 @@ mass-storage mode). That erased its boot chain and dropped it into Qualcomm EDL 
   - `5383a00` Stage C/D engines
   - `7481b3a` phone-storage guard
   - `320ec06` in-place Lumia WOA deploy and manual BCD fallback
-- **Next feature to build:** brick recovery (Recovery Center), which drives WDRT's `thor2.exe`.
-  The full spec is `docs/features/LUMIA_BRICK_RECOVERY.md`. Real thor2 logs to test against are in
-  `tests/WMBE.Core.Tests/Fixtures/thor2/`.
+- **Uncommitted on the branch:** Stage C/D UI pages (Bootloader & Unlock, Backup & Restore) and
+  the **brick recovery** Recovery Center, which drives WDRT's `thor2.exe` (spec and its corrections:
+  `docs/features/LUMIA_BRICK_RECOVERY.md`). Recovery logic is in `RecoveryPlanner`,
+  `RecoveryPackageValidator`, `Thor2OutputParser`, `Thor2Commands`, `Thor2Locator` and
+  `BrickRecoveryEngine`, tested against the real logs in `tests/WMBE.Core.Tests/Fixtures/thor2/`.
+  It has not yet run end-to-end from LES on the phone. The user's test steps are in
+  `docs/ON_DEVICE_TEST_PROCEDURES.md`.
+- **Also uncommitted: app-wide phone detection and menu reorganisation.**
+  - `PhoneMonitor` (App) re-scans on every `WM_DEVICECHANGE` through `PnpEnumerator` (SetupAPI, ~60 ms).
+  - The model comes from the USB name when W10M runs, and from `product.dat` on the DPP partition in
+    mass-storage mode (`LumiaPhoneIdentity` + read-only `FatReader`, WOA Deployer's method).
+  - In flash mode `PhoneMonitor` sends the read-only info query (`NOKV` + `FVER`) once per arrival:
+    the platform ID's chipset gives 950 vs 950 XL. "Read product code" round-trips through the
+    phone-info app for TYPE/CTR. EDL mode only gets a "last seen" hint (`Config.LastPhoneRm`).
+  - The sidebar is collapsible sections in `MainViewModel.BuildPages` (Phone, Unlock, Platform,
+    Recovery, Windows on ARM, Windows Image Engineering, …).
+  - `WoaDownloadEngine` fetches the WOA packages the way WOA Deployer's scripts list them
+    (GitHub `WOA-Project/Lumia-Drivers` and `Lumia950XLPkg` latest releases, plus the Azure DevOps
+    BootShim) into `%LOCALAPPDATA%\Windows11MobileBuildEngine\Downloads\WOA`. It hasn't run against
+    the live servers yet.
+- **Lumia USB interface GUIDs on this PC** (from the registry): flash mode "Lumia BootMgr"
+  (`045E:0A02`) = `{9E3BD5F7-9690-4FCC-8810-3E2650CD6ECC}`; EDL (`05C6:9008`) =
+  `{71DE994D-8B7C-43DB-A27E-2AE7CD579A0C}`; running W10M (`045E:0A00` MI_03) =
+  `{08324f9c-b621-435c-859b-ae4652481b7c}`.
+- **Lumia UEFI protocol** (`LumiaUefiProtocol` / `LumiaUefiEngine`): info query, firmware version,
+  phone-info TYPE/CTR, and the switches NOKXCBF/NOKXCBP/NOKXCBW/NOKA, behind a strict allow-list.
+  No flash, write, unlock, relock or emergency command may be added without a safety review.
+  - Layout facts come from the open-source WPinternals repo. No code was copied.
+  - `NOKV` was verified on the real 950 (fixture `tests/.../Fixtures/uefi/talkman-flashapp-nokv.hex`).
+  - Interrupt boot and the switches are untested on hardware.
+  - The engine refuses to talk to the phone while thor2, WPinternals or WDRT run, and Recovery
+    Center sets `Suspended` for a whole thor2 run.
+- **`WinUsbDevice` must open with `FILE_FLAG_OVERLAPPED`.** Without it `WinUsb_Initialize` fails with
+  Win32 error 6 (fixed 2026-12-07; before that no LES WinUSB call could have worked).
+- **`ProcessRunner` kills its child on timeout or cancel.** Never pass either to a thor2 run.
 - **`scripts/repair-lumia-woa-boot.ps1`** fixes a phone that WOA Deployer left with an empty
   SYSTEM partition (its bcdboot step exits 193). Run it elevated, after WOA Deployer finishes, with
   the phone in mass-storage mode.

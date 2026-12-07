@@ -437,4 +437,215 @@ public class LumiaInPlaceDeployTests
         Assert.False(LumiaWoaPackageValidator.Validate(@"C:\", null).Ok);
         Assert.False(LumiaWoaPackageValidator.Validate(null, LumiaModelCatalog.Lumia950).Ok);
     }
+
+    // ---------------- Continue an interrupted deployment ----------------
+
+    // What LES left on the phone on 2026-12-07 when it stopped at "Install drivers": Windows' default GPT
+    // names, SYSTEM right after MMOS (162 MiB), MSR, then Windows to the end of the disk.
+    private static GptLayout LesDeployed950() => Layout(true,
+        ("EFI system partition", 169869312, 104857600, GptTypes.Esp),
+        ("Microsoft reserved partition", 274726912, 16777216, GptTypes.MicrosoftReserved),
+        ("Basic data partition", 291504128, ((long)LastUsable + 1) * 512 - 291504128 - 1048576, GptTypes.BasicData));
+
+    [Fact]
+    public void Continue_recognises_the_layout_LES_left_after_a_failed_driver_step()
+    {
+        var s = LumiaInPlacePlanner.AssessResume(LesDeployed950(), DiskBytes);
+
+        Assert.True(s.IsValid, s.Summary);
+        Assert.Equal(GptTypes.Esp, s.System!.TypeGuid);
+        Assert.Equal(169869312UL / 512, s.System.FirstLba);
+        Assert.Equal(GptTypes.MicrosoftReserved, s.Msr!.TypeGuid);
+        Assert.Equal("Basic data partition", s.Windows!.Name);
+        Assert.Equal("EFIESP", s.EfiEsp!.Name);
+        Assert.Equal(Firmware.Length, s.FirmwarePartitionCount);
+        Assert.Equal(Guid.Parse("ae420040-13dd-41f2-ae7f-0dc35854c8d7"), s.DiskGuid);
+        Assert.Contains("will not be changed", s.Summary);
+    }
+
+    [Fact]
+    public void Continue_accepts_a_phone_WOA_Deployer_repartitioned()
+    {
+        var s = LumiaInPlacePlanner.AssessResume(WoaDeployed950(), DiskBytes);
+        Assert.True(s.IsValid, s.Summary);
+        Assert.Equal("SYSTEM", s.System!.Name);
+        Assert.Equal("Windows", s.Windows!.Name);
+    }
+
+    [Fact]
+    public void Continue_refuses_a_phone_that_still_has_Windows_10_Mobile()
+    {
+        var s = LumiaInPlacePlanner.AssessResume(Stock950(), DiskBytes);
+        Assert.False(s.IsValid);
+        Assert.Contains("Windows 10 Mobile", s.Summary);
+    }
+
+    [Fact]
+    public void Continue_refuses_a_locked_phone()
+    {
+        var l = LesDeployed950();
+        l.Partitions.RemoveAll(p => p.Name == "IS_UNLOCKED");
+        Assert.False(LumiaInPlacePlanner.AssessResume(l, DiskBytes).IsValid);
+    }
+
+    [Fact]
+    public void Continue_refuses_a_tail_without_an_MSR()
+    {
+        var l = Layout(true,
+            ("SYSTEM", 169869312, 104857600, GptTypes.Esp),
+            ("Windows", 291504128, 30000000000, GptTypes.BasicData));
+        var s = LumiaInPlacePlanner.AssessResume(l, DiskBytes);
+        Assert.False(s.IsValid);
+        Assert.Contains("exactly one", s.Summary);
+    }
+
+    [Fact]
+    public void Continue_refuses_two_Windows_partitions()
+    {
+        var l = Layout(true,
+            ("SYSTEM", 169869312, 104857600, GptTypes.Esp),
+            ("MSR", 274726912, 16777216, GptTypes.MicrosoftReserved),
+            ("Windows", 291504128, 20L * Gb, GptTypes.BasicData),
+            ("Basic data partition", 291504128 + 20L * Gb, 5L * Gb, GptTypes.BasicData));
+        Assert.False(LumiaInPlacePlanner.AssessResume(l, DiskBytes).IsValid);
+    }
+
+    [Fact]
+    public void Continue_refuses_an_unreadable_partition_table()
+    {
+        Assert.False(LumiaInPlacePlanner.AssessResume(null, DiskBytes).IsValid);
+        Assert.False(LumiaInPlacePlanner.AssessResume(new GptLayout { IsValid = false, Error = "bad CRC" }, DiskBytes).IsValid);
+    }
+
+    [Fact]
+    public void Continue_token_differs_from_the_deploy_token()
+    {
+        Assert.Equal("CONTINUE ON LUMIA DISK 2", LumiaDeploymentEngine.RequiredContinueToken(2));
+        Assert.NotEqual(LumiaDeploymentEngine.RequiredConfirmationToken(2), LumiaDeploymentEngine.RequiredContinueToken(2));
+    }
+
+    [Theory]
+    [InlineData("LETTER W EXISTING\r\n", 'W', true)]
+    [InlineData("noise\nLETTER s ADDED\n", 'S', false)]
+    public void Mount_output_is_parsed(string output, char letter, bool existing)
+    {
+        Assert.True(LumiaPartitionScripts.TryParseMounted(output, out var l, out var e));
+        Assert.Equal(letter, l);
+        Assert.Equal(existing, e);
+    }
+
+    [Theory]
+    [InlineData("NOT FOUND")]
+    [InlineData("LETTER  EXISTING")]
+    [InlineData("LETTER WW ADDED")]
+    [InlineData("")]
+    public void Bad_mount_output_is_rejected(string output) =>
+        Assert.False(LumiaPartitionScripts.TryParseMounted(output, out _, out _));
+
+    // ---------------- Driver injection ----------------
+
+    private const string WoaRoot = @"C:\Users\USER\Desktop\Lumia\Lumia 950\WOA.Deployer";
+    private static string Bundled(string arch) => Path.Combine(WoaRoot, "Core", "Tools", arch, "DISM", "dism.exe");
+
+    [Fact]
+    public void Drivers_use_WOA_Deployers_bundled_DISM_first_on_an_x64_PC()
+    {
+        var present = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { Bundled("x86"), Bundled("amd64"), Bundled("arm64") };
+        var c = LumiaDriverTools.DismCandidates(WoaRoot + @"\Downloaded", System.Runtime.InteropServices.Architecture.X64, present.Contains);
+        Assert.Equal(new[] { Bundled("x86"), Bundled("amd64"), LumiaDriverTools.SystemDism }, c);
+    }
+
+    [Fact]
+    public void Drivers_prefer_the_arm64_DISM_on_an_ARM64_PC()
+    {
+        var present = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { Bundled("x86"), Bundled("arm64") };
+        var c = LumiaDriverTools.DismCandidates(WoaRoot + @"\Downloaded\", System.Runtime.InteropServices.Architecture.Arm64, present.Contains);
+        Assert.Equal(new[] { Bundled("arm64"), Bundled("x86"), LumiaDriverTools.SystemDism }, c);
+    }
+
+    [Fact]
+    public void Drivers_find_the_bundled_DISM_when_the_WOA_root_itself_is_selected()
+    {
+        var present = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { Bundled("x86") };
+        var c = LumiaDriverTools.DismCandidates(WoaRoot, System.Runtime.InteropServices.Architecture.X64, present.Contains);
+        Assert.Equal(new[] { Bundled("x86"), LumiaDriverTools.SystemDism }, c);
+    }
+
+    [Fact]
+    public void Drivers_fall_back_to_Windows_DISM_without_WOA_tools()
+    {
+        Assert.Equal(new[] { "dism.exe" }, LumiaDriverTools.DismCandidates(@"D:\drivers", System.Runtime.InteropServices.Architecture.X64, _ => false));
+        Assert.Equal(new[] { "dism.exe" }, LumiaDriverTools.DismCandidates(null, System.Runtime.InteropServices.Architecture.X64, _ => true));
+    }
+
+    [Fact]
+    public void Add_driver_arguments_put_global_options_before_the_command()
+    {
+        var a = LumiaDriverTools.AddDriverArguments('w', @"C:\WOA\Downloaded\HARDWARE.INPUT.SYNAPTICS_RMI4_F12_WIN10", @"C:\B\dism-drivers.log");
+        Assert.Equal(new[]
+        {
+            @"/Image:W:\", @"/LogPath:C:\B\dism-drivers.log", "/Add-Driver",
+            @"/Driver:C:\WOA\Downloaded\HARDWARE.INPUT.SYNAPTICS_RMI4_F12_WIN10", "/Recurse"
+        }, a);
+        Assert.DoesNotContain(LumiaDriverTools.AddDriverArguments('W', @"C:\d", null), x => x.StartsWith("/LogPath"));
+    }
+
+    [Fact]
+    public void DISM_log_errors_are_extracted_from_the_real_failure()
+    {
+        // From C:\Windows\Logs\DISM\dism.log, 2026-12-07, host DISM 10.0.26100 on the ARM64 22000 image.
+        const string log =
+            "2026-12-07 17:51:55, Info                  DISM   DISM OS Provider: PID=11912 TID=23364 Setting SystemPath to W:\\ - CDISMOSServiceManager::SetSystemPath\r\n" +
+            "2026-12-07 17:51:55, Error                 DISM   DISM OS Provider: PID=11912 TID=23364 Failed trying to determine the OS Version. HRESULT=0x80070057 - CDISMOSServiceManager::get_OSVersion\r\n" +
+            "2026-12-07 17:51:55, Info                  DISM   DISM.EXE: <----- Ending Dism.exe session ----->\r\n" +
+            "2026-12-07 17:51:55, Warning               DISM   something minor\r\n";
+        var e = LumiaDriverTools.DismLogErrors(log);
+        var only = Assert.Single(e);
+        Assert.StartsWith("DISM OS Provider:", only);
+        Assert.Contains("HRESULT=0x80070057", only);
+        Assert.Empty(LumiaDriverTools.DismLogErrors(null));
+        Assert.Empty(LumiaDriverTools.DismLogErrors("no errors here\nError at start of line without timestamp"));
+    }
+
+    [Fact]
+    public void OS_version_failure_tells_the_user_to_start_LES_themselves()
+    {
+        var hint = LumiaDriverTools.ExplainDismFailure(new[]
+        {
+            "DISM OS Provider: PID=11912 TID=23364 Failed trying to determine the OS Version. HRESULT=0x80070057 - CDISMOSServiceManager::get_OSVersion"
+        });
+        Assert.NotNull(hint);
+        Assert.Contains("Run as administrator", hint);
+        Assert.Null(LumiaDriverTools.ExplainDismFailure(new[] { "something else failed" }));
+        Assert.Null(LumiaDriverTools.ExplainDismFailure(Array.Empty<string>()));
+    }
+
+    [Fact]
+    public void DISM_log_errors_keep_only_the_last_few()
+    {
+        var log = string.Join("\n", Enumerable.Range(1, 9).Select(i => $"2026-12-07 17:51:5{i}, Error                 DISM   failure {i}"));
+        Assert.Equal(new[] { "failure 7", "failure 8", "failure 9" }, LumiaDriverTools.DismLogErrors(log, 3));
+    }
+
+    [Fact]
+    public void Driver_store_check_finds_INFs_DISM_did_not_stage()
+    {
+        var infs = new[]
+        {
+            @"C:\WOA\Downloaded\HARDWARE.INPUT.SYNAPTICS_RMI4_F12_WIN10\SynapticsTouch.inf",
+            @"C:\WOA\Downloaded\HARDWARE.INPUT.SYNAPTICS_RMI4_F12_WIN10\SynapticsHid01.inf",
+            @"C:\WOA\Downloaded\DEVICE.SOC_QC899X.TALKMAN\Settings\oled.inf",
+        };
+        var repo = new[] { "synaptictouch.inf_arm64_1", "synapticstouch.inf_arm64_5f3c2a1b0e9d8c7b", "oled.inf2_arm64_x", "OLED.INF_ARM64_ABC" };
+
+        Assert.Equal(new[] { "SynapticsHid01.inf" }, LumiaDriverTools.MissingFromDriverStore(infs, repo));
+        Assert.Empty(LumiaDriverTools.MissingFromDriverStore(infs.Take(1), repo));
+        Assert.Equal(3, LumiaDriverTools.MissingFromDriverStore(infs, Array.Empty<string>()).Count);
+    }
+
+    [Fact]
+    public void Driver_store_path_is_on_the_phone()
+    {
+        Assert.Equal(@"W:\Windows\System32\DriverStore\FileRepository", LumiaDriverTools.DriverStorePath('w'));
+    }
 }

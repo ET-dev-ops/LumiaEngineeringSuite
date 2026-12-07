@@ -63,7 +63,29 @@ public sealed class FirmwareInspectionViewModel : PageViewModel
         else
             Compatibility = null;
         OnPropertyChanged(nameof(HasCompatibility));
+        OnPropertyChanged(nameof(FlashAllowed));
+        OnPropertyChanged(nameof(FlashGateText));
+        OnPropertyChanged(nameof(RequiredFlashToken));
     }
+
+    // ---- Flash authorization (Module 3) ----
+    // Flashing is gated by FfuFlashEngine.BuildPlan against a LIVE flash-mode readout of the phone. This
+    // card shows what that gate will require, using the compatibility result above; it never flashes.
+
+    /// <summary>True when the FFU is compatible with the selected model (the live readout must still agree).</summary>
+    public bool FlashAllowed => Compatibility?.Result == FfuCompatibility.Compatible;
+
+    public string FlashGateText => Compatibility?.Result switch
+    {
+        FfuCompatibility.Compatible =>
+            "This FFU matches the selected model. On the device, LES first reads the phone in flash mode; the flash is allowed only if that readout identifies the same model.",
+        FfuCompatibility.Incompatible =>
+            "Blocked: this FFU is for a different SoC than the selected model. Flashing the wrong FFU bricks the phone.",
+        null => "Inspect an FFU to see whether it may be flashed.",
+        _ => "Blocked until compatibility is confirmed: the FFU manifest does not identify a matching platform."
+    };
+
+    public string RequiredFlashToken => SelectedModel is null ? "" : FfuFlashPlan.RequiredConfirmationToken(SelectedModel.Id);
 
     private string _error = "";
     public string Error { get => _error; private set => SetProperty(ref _error, value); }

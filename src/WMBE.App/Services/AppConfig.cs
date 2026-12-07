@@ -32,5 +32,40 @@ public sealed class AppConfig
         set => _db.SetSetting("theme", value);
     }
 
+    /// <summary>A thor2.exe the user chose instead of WDRT's copy; empty = use WDRT's install.</summary>
+    public string Thor2OverridePath
+    {
+        get => _db.GetSetting("thor2Path") ?? "";
+        set => _db.SetSetting("thor2Path", value ?? "");
+    }
+
+    /// <summary>The last firmware folder used for brick recovery.</summary>
+    public string RecoveryFolder
+    {
+        get => _db.GetSetting("recoveryFolder") ?? "";
+        set => _db.SetSetting("recoveryFolder", value ?? "");
+    }
+
+    /// <summary>Where the WOA drivers/UEFI packages are. Empty = LES's own download folder.</summary>
+    public string DriversFolder
+    {
+        get => _db.GetSetting("driversFolder") is { Length: > 0 } f ? f : WoaDownloadEngine.DefaultFolder;
+        set => _db.SetSetting("driversFolder", value ?? "");
+    }
+
+    /// <summary>A WOA Deployer "Core\Developer Menu" folder seen earlier, used to copy the Developer Menu.</summary>
+    public string DeveloperMenuSource
+    {
+        get => _db.GetSetting("devMenuSource") ?? "";
+        set => _db.SetSetting("devMenuSource", value ?? "");
+    }
+
+    /// <summary>RM code of the last phone LES identified (a hint for flash/EDL mode, which don't name the model).</summary>
+    public string LastPhoneRm
+    {
+        get => _db.GetSetting("lastPhoneRm") ?? "";
+        set => _db.SetSetting("lastPhoneRm", value ?? "");
+    }
+
     public void EnsureWorkspace() => _workspace.EnsureLayout();
 }

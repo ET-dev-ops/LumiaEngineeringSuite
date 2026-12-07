@@ -1,0 +1,145 @@
+<UserControl x:Class="Wmbe.App.Views.BackupRestoreView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Grid Margin="24,20,24,16">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+
+        <StackPanel Grid.Row="0" Margin="0,0,0,12">
+            <TextBlock Text="Backup &amp; Restore" Style="{StaticResource PageTitle}"/>
+            <TextBlock Text="Back up a phone partition to an immutable image (read-only on the phone), or restore an image into one partition in place. Restore needs Administrator rights and a typed confirmation, and is verified by reading the data back."
+                       Style="{StaticResource Caption}" Margin="0,2,0,0" TextWrapping="Wrap"/>
+        </StackPanel>
+
+        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+            <StackPanel>
+
+                <!-- Admin warning -->
+                <Border Style="{StaticResource Card}" Margin="0,0,0,12"
+                        Visibility="{Binding NeedsAdmin, Converter={StaticResource BoolToVis}}">
+                    <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource State.Warn}"
+                               Text="LES is not running as Administrator. Reading or writing a physical disk needs it — close LES and start it with right-click → Run as administrator."/>
+                </Border>
+
+                <!-- Source disk -->
+                <Border Style="{StaticResource Card}" Margin="0,0,0,12">
+                    <StackPanel>
+                        <TextBlock Text="Phone disk (Mass Storage mode)" Style="{StaticResource H2}" Margin="0,0,0,10"/>
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <ComboBox ItemsSource="{Binding Disks}" SelectedItem="{Binding SelectedDisk}"
+                                      DisplayMemberPath="DisplayName" VerticalContentAlignment="Center"/>
+                            <ComboBox Grid.Column="1" ItemsSource="{Binding SectorSizes}" SelectedItem="{Binding SectorSize}"
+                                      Width="80" Margin="10,0,0,0" VerticalContentAlignment="Center" ToolTip="Sector size (bytes)"/>
+                            <Button Grid.Column="2" Content="Refresh" Style="{StaticResource SecondaryButton}" Margin="10,0,0,0" Command="{Binding RefreshDisksCommand}"/>
+                            <Button Grid.Column="3" Content="Read partitions" Style="{StaticResource PrimaryButton}" Margin="10,0,0,0" Command="{Binding ReadPartitionsCommand}"/>
+                        </Grid>
+                        <TextBlock Text="{Binding Error}" Foreground="{DynamicResource State.Bad}" TextWrapping="Wrap" Margin="0,8,0,0"
+                                   Visibility="{Binding HasError, Converter={StaticResource BoolToVis}}"/>
+                    </StackPanel>
+                </Border>
+
+                <!-- Progress -->
+                <Grid Margin="0,0,0,12">
+                    <StackPanel Visibility="{Binding ShowDeterminate, Converter={StaticResource BoolToVis}}">
+                        <ProgressBar Height="8" Minimum="0" Maximum="100" Value="{Binding Progress, Mode=OneWay}" Foreground="{DynamicResource Accent}"/>
+                        <TextBlock Text="{Binding ProgressText}" Style="{StaticResource Caption}" Margin="0,4,0,0"/>
+                    </StackPanel>
+                    <StackPanel Visibility="{Binding ShowIndeterminate, Converter={StaticResource BoolToVis}}">
+                        <ProgressBar Height="8" IsIndeterminate="True" Foreground="{DynamicResource Accent}"/>
+                        <TextBlock Text="{Binding Status}" Style="{StaticResource Caption}" Margin="0,4,0,0"/>
+                    </StackPanel>
+                </Grid>
+
+                <!-- Backup -->
+                <Border Style="{StaticResource Card}" Margin="0,0,0,12">
+                    <StackPanel>
+                        <TextBlock Text="Backup a partition" Style="{StaticResource H2}" Margin="0,0,0,4"/>
+                        <TextBlock Text="Streams the partition to a new image file with a .sha256 alongside. Nothing is written to the phone, and an existing file is never overwritten."
+                                   Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,0,0,10"/>
+                        <Grid Margin="0,0,0,8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="150"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="Partition" Style="{StaticResource Caption}" VerticalAlignment="Center"/>
+                            <ComboBox Grid.Column="1" ItemsSource="{Binding Partitions}" SelectedItem="{Binding DumpPartition}"
+                                      DisplayMemberPath="Display" HorizontalAlignment="Left" Width="320" VerticalContentAlignment="Center"/>
+                        </Grid>
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBox Text="{Binding DumpTargetPath, UpdateSourceTrigger=PropertyChanged}" VerticalContentAlignment="Center"/>
+                            <Button Grid.Column="1" Content="Save as…" Style="{StaticResource SecondaryButton}" Margin="10,0,0,0" Command="{Binding BrowseDumpTargetCommand}"/>
+                            <Button Grid.Column="2" Content="Back up" Style="{StaticResource PrimaryButton}" Margin="10,0,0,0" Command="{Binding DumpCommand}"/>
+                        </Grid>
+                        <TextBlock Text="{Binding DumpResult}" TextWrapping="Wrap" Margin="0,10,0,0"
+                                   Visibility="{Binding HasDumpResult, Converter={StaticResource BoolToVis}}"/>
+                    </StackPanel>
+                </Border>
+
+                <!-- Restore -->
+                <Border Style="{StaticResource Card}">
+                    <StackPanel>
+                        <TextBlock Text="Restore a partition" Style="{StaticResource H2}" Margin="0,0,0,4"/>
+                        <TextBlock Text="Writes the image into the selected partition only — no other partition is touched and the disk is never wiped. Run Pre-flight first; it validates the target and changes nothing."
+                                   Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,0,0,10"/>
+                        <Grid Margin="0,0,0,8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="150"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="Target partition" Style="{StaticResource Caption}" VerticalAlignment="Center"/>
+                            <ComboBox Grid.Column="1" ItemsSource="{Binding Partitions}" SelectedItem="{Binding RestorePartition}"
+                                      DisplayMemberPath="Display" HorizontalAlignment="Left" Width="320" VerticalContentAlignment="Center"/>
+                        </Grid>
+                        <Grid Margin="0,0,0,10">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBox Text="{Binding RestoreImagePath, UpdateSourceTrigger=PropertyChanged}" VerticalContentAlignment="Center"/>
+                            <Button Grid.Column="1" Content="Browse…" Style="{StaticResource SecondaryButton}" Margin="10,0,0,0" Command="{Binding BrowseRestoreImageCommand}"/>
+                            <Button Grid.Column="2" Content="Pre-flight" Style="{StaticResource PrimaryButton}" Margin="10,0,0,0" Command="{Binding PreflightRestoreCommand}"/>
+                        </Grid>
+
+                        <Border Padding="12,10" CornerRadius="8" Background="{DynamicResource Bg.Window}">
+                            <StackPanel>
+                                <TextBlock Style="{StaticResource Caption}" TextWrapping="Wrap">
+                                    <Run Text="To write, type exactly:"/>
+                                </TextBlock>
+                                <Border Margin="0,6" Padding="10,6" CornerRadius="6" Background="{DynamicResource Bg.CardAlt}" HorizontalAlignment="Left">
+                                    <TextBlock Text="{Binding RequiredRestoreToken}" FontFamily="{StaticResource MonoFont}" FontWeight="SemiBold"/>
+                                </Border>
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBox Text="{Binding RestoreToken, UpdateSourceTrigger=PropertyChanged}" FontFamily="{StaticResource MonoFont}" VerticalContentAlignment="Center"/>
+                                    <Button Grid.Column="1" Content="Restore" Style="{StaticResource PrimaryButton}" Margin="10,0,0,0" Command="{Binding ExecuteRestoreCommand}"/>
+                                </Grid>
+                                <TextBlock Style="{StaticResource Caption}" Foreground="{DynamicResource State.Warn}" Margin="0,8,0,0" TextWrapping="Wrap"
+                                           Text="Restore has not been tested on a real phone yet. Back up the partition first. Success is reported only when the read-back SHA-256 matches the image."/>
+                            </StackPanel>
+                        </Border>
+
+                        <TextBlock Text="{Binding RestoreResult}" TextWrapping="Wrap" Margin="0,10,0,0"
+                                   Visibility="{Binding HasRestoreResult, Converter={StaticResource BoolToVis}}"/>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+        </ScrollViewer>
+    </Grid>
+</UserControl>

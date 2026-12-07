@@ -1,6 +1,18 @@
 # Feature spec: Lumia brick recovery (Recovery Center)
 
-**Status:** ready to build. Written 2026-12-07, right after a real recovery of the user's Lumia 950.
+**Status:** built 2026-12-07 (v1, thor2-driven); not yet run end-to-end from LES on the phone.
+Written 2026-12-07, right after a real recovery of the user's Lumia 950.
+
+**Corrections found while building (they override the text below):**
+- thor2 *does* report progress during the FFU write: the console and the log both print
+  `Percents: 0` … `Percents: 100`. LES shows a real percentage bar for the FFU flash stage.
+- `Platform ID of device` and `Number of eMMC sectors` appear in the `-logfile` too, not only on the console.
+- "RKH present but no match: stop before flashing" can't be done without killing thor2 mid-run, which
+  rule 4 forbids. LES doesn't interrupt thor2; it fails the stage on a missing RKH match, explains the
+  mismatch and does not continue to the reboot.
+- The WDRT firmware cache `C:\ProgramData\Microsoft\Packages\Products\` does not exist on this PC.
+- WDRT's emergency driver is `emergencydownload.inf` (published as `oem61.inf`); WDRT's process is
+  `WindowsDeviceRecoveryTool.exe`.
 **Module:** 6 · Recovery Center (EDL) in [WPINTERNALS_PARITY_MATRIX.md](../WPINTERNALS_PARITY_MATRIX.md).
 **Branch base:** `lumia-deploy-safety` (or `main` once that is merged).
 

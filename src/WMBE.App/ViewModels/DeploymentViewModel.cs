@@ -27,11 +27,189 @@ public sealed class DeploymentViewModel : PageViewModel
         PreflightCommand = new RelayCommand(() => _ = RunAsync(DeploymentMode.Preflight),
             () => !IsBusy && !string.IsNullOrWhiteSpace(ImagePath) && SelectedDisk is not null);
         DeployCommand = new RelayCommand(() => _ = RunAsync(DeploymentMode.Execute), CanDeploy);
+        ContinueCommand = new RelayCommand(() => _ = ContinueAsync(), CanContinue);
 
         SelectTabCommand = new RelayCommand(t => SelectedTab = t as string ?? "Deployment");
+        ToggleDiskListCommand = new RelayCommand(() => ShowAllDisks = !ShowAllDisks);
+        DownloadDriversCommand = new RelayCommand(() => _ = DownloadDriversAsync(), () => !IsDownloading && SelectedLumiaModel is not null);
+        CancelDownloadCommand = new RelayCommand(() => _downloadCts?.Cancel(), () => IsDownloading);
+
+        _woaFolder = S.Config.DriversFolder;
+        S.Phone.Changed += () => { if (Initialized && !IsBusy) _ = RefreshDisksAsync(); };
 
         RefreshActionGates();
         RecomputeSpaceAllocation();
+    }
+
+    public RelayCommand ToggleDiskListCommand { get; }
+    public RelayCommand DownloadDriversCommand { get; }
+    public RelayCommand CancelDownloadCommand { get; }
+
+    // ---- Automatic target: the connected phone ----
+
+    private int PhoneDiskCount => Disks.Count(d => d.Safety == DiskSafety.PhoneInternalStorage);
+
+    private bool _showAllDisks;
+    /// <summary>Show the full disk list (otherwise a single connected phone is chosen automatically).</summary>
+    public bool ShowAllDisks
+    {
+        get => _showAllDisks;
+        set
+        {
+            if (!SetProperty(ref _showAllDisks, value)) return;
+            OnPropertyChanged(nameof(ShowDiskList));
+            OnPropertyChanged(nameof(ShowAutoTarget));
+            OnPropertyChanged(nameof(DiskListToggleText));
+            if (!value) AutoSelectPhoneDisk();
+        }
+    }
+
+    /// <summary>True when exactly one phone is in mass-storage mode and LES picked it.</summary>
+    public bool ShowAutoTarget => !ShowAllDisks && PhoneDiskCount == 1 && IsLumiaTarget;
+    public bool ShowDiskList => !ShowAutoTarget;
+    public string DiskListToggleText => ShowAllDisks ? "Use the connected phone" : "Choose another disk";
+    public bool CanToggleDiskList => PhoneDiskCount == 1;
+
+    public string AutoTargetText
+    {
+        get
+        {
+            if (SelectedDisk is null) return "";
+            var id = S.Phone.DiskIdentities.TryGetValue(SelectedDisk.Number, out var info) && info.Ok ? info : null;
+            var who = id is null ? "Lumia phone" : $"{id.Model!.FriendlyName} · {id.RmCode}";
+            return $"{who} — internal storage, Disk {SelectedDisk.Number} · {SelectedDisk.SizeBytes / 1e9:N1} GB";
+        }
+    }
+
+    public string DiskListHint => PhoneDiskCount > 1
+        ? "Two or more Lumia phones are in mass-storage mode. Pick the one to deploy to."
+        : PhoneDiskCount == 0
+            ? "No Lumia in mass-storage mode. Connect the phone in mass-storage mode (needs an unlocked bootloader) and it's picked automatically — or choose a USB drive / SD card below."
+            : "The host system/boot disk and read-only disks are blocked automatically and can never be selected.";
+
+    /// <summary>True when the model came from the phone itself (product.dat); the picker is then hidden.</summary>
+    public bool LumiaModelDetected { get; private set; }
+    public bool LumiaModelPickerVisible => !LumiaModelDetected;
+
+    public string LumiaModelText
+    {
+        get
+        {
+            if (LumiaModelDetected && SelectedDisk is not null && S.Phone.DiskIdentities.TryGetValue(SelectedDisk.Number, out var i))
+                return $"{i.Model!.FriendlyName} ({i.Model.Codename}) · {i.RmCode}{(i.DualSim ? " · Dual SIM" : "")} — read from the phone's product.dat";
+            var why = SelectedDisk is not null && S.Phone.DiskIdentities.TryGetValue(SelectedDisk.Number, out var f) ? f.Error
+                    : !S.IsElevated ? "LES isn't running as administrator, so it can't read the phone's storage."
+                    : "LES hasn't read this phone's identity yet.";
+            return "Couldn't read the model from the phone: " + why + " Choose it below; the wrong model's UEFI won't boot.";
+        }
+    }
+
+    private void AutoSelectPhoneDisk()
+    {
+        var phones = Disks.Where(d => d.Safety == DiskSafety.PhoneInternalStorage).ToList();
+        if (phones.Count == 1 && !ShowAllDisks) SelectedDisk = phones[0];
+        else if (phones.Count > 1 && SelectedDisk?.Safety != DiskSafety.PhoneInternalStorage) SelectedDisk = null;
+    }
+
+    /// <summary>Takes the model from the phone's product.dat when LES could read it.</summary>
+    private void ApplyDetectedModel()
+    {
+        LumiaModelDetected = false;
+        if (IsLumiaTarget && SelectedDisk is not null
+            && S.Phone.DiskIdentities.TryGetValue(SelectedDisk.Number, out var info) && info.Ok)
+        {
+            LumiaModelDetected = true;
+            if (SelectedLumiaModel?.Id != info.Model!.Id) SelectedLumiaModel = LumiaModels.First(m => m.Id == info.Model.Id);
+        }
+        OnPropertyChanged(nameof(LumiaModelDetected));
+        OnPropertyChanged(nameof(LumiaModelPickerVisible));
+        OnPropertyChanged(nameof(LumiaModelText));
+        OnPropertyChanged(nameof(AutoTargetText));
+        OnPropertyChanged(nameof(ShowAutoTarget));
+        OnPropertyChanged(nameof(ShowDiskList));
+        OnPropertyChanged(nameof(CanToggleDiskList));
+        OnPropertyChanged(nameof(DiskListHint));
+    }
+
+    // ---- Driver download (WOA packages from GitHub, into LES's own folder) ----
+
+    private CancellationTokenSource? _downloadCts;
+
+    private bool _isDownloading;
+    public bool IsDownloading
+    {
+        get => _isDownloading;
+        private set
+        {
+            if (!SetProperty(ref _isDownloading, value)) return;
+            DownloadDriversCommand.RaiseCanExecuteChanged();
+            CancelDownloadCommand.RaiseCanExecuteChanged();
+        }
+    }
+
+    private double _downloadPercent;
+    public double DownloadPercent { get => _downloadPercent; private set => SetProperty(ref _downloadPercent, value); }
+
+    private string _downloadText = "";
+    public string DownloadText { get => _downloadText; private set => SetProperty(ref _downloadText, value); }
+
+    public ObservableCollection<WoaItemResult> DownloadItems { get; } = new();
+    public bool HasDownloadItems => DownloadItems.Count > 0;
+
+    public string DownloadButtonText => SelectedLumiaModel is null ? "Download drivers"
+        : $"Download drivers for the {SelectedLumiaModel.FriendlyName.Replace("Microsoft ", "")}";
+
+    private async Task DownloadDriversAsync()
+    {
+        var model = SelectedLumiaModel;
+        if (model is null || IsDownloading) return;
+        bool dual = SelectedDisk is not null && S.Phone.DiskIdentities.TryGetValue(SelectedDisk.Number, out var info) && info.DualSim;
+        var folder = WoaDownloadEngine.DefaultFolder;
+
+        IsDownloading = true;
+        _downloadCts = new CancellationTokenSource();
+        DownloadItems.Clear();
+        OnPropertyChanged(nameof(HasDownloadItems));
+        DownloadPercent = 0;
+        DownloadText = "Starting…";
+        try
+        {
+            var progress = new Progress<WoaDownloadProgress>(p =>
+            {
+                DownloadPercent = Math.Clamp(p.Percent, 0, 100);
+                DownloadText = p.Message;
+                if (p.Item is { } it)
+                {
+                    int i = DownloadItems.IndexOf(it);
+                    if (i < 0) DownloadItems.Add(it); else DownloadItems[i] = it; // re-set so the row refreshes
+                    OnPropertyChanged(nameof(HasDownloadItems));
+                }
+            });
+            var result = await S.WoaDownload.DownloadAsync(model, dual, folder, S.Config.DeveloperMenuSource, progress, _downloadCts.Token);
+            DownloadItems.Clear();
+            foreach (var it in result.Items) DownloadItems.Add(it);
+            OnPropertyChanged(nameof(HasDownloadItems));
+            DownloadPercent = 100;
+            DownloadText = result.Summary + " Package list: " + result.ScriptSource + ".";
+            S.Config.DriversFolder = folder;
+            WoaFolder = folder;
+        }
+        catch (OperationCanceledException)
+        {
+            DownloadText = "Download cancelled. Packages that finished are kept; run it again to fetch the rest.";
+        }
+        catch (Exception ex)
+        {
+            DownloadText = "Download failed: " + ex.Message;
+            S.Log.Error("Drivers", ex.Message);
+        }
+        finally
+        {
+            IsDownloading = false;
+            _downloadCts?.Dispose();
+            _downloadCts = null;
+            RefreshLumiaPackage();
+        }
     }
 
     public RelayCommand BrowseImageCommand { get; }
@@ -39,6 +217,7 @@ public sealed class DeploymentViewModel : PageViewModel
     public RelayCommand RefreshDisksCommand { get; }
     public RelayCommand PreflightCommand { get; }
     public RelayCommand DeployCommand { get; }
+    public RelayCommand ContinueCommand { get; }
     public RelayCommand SelectTabCommand { get; }
 
     public ObservableCollection<PhysicalDiskInfo> Disks { get; } = new();
@@ -63,11 +242,13 @@ public sealed class DeploymentViewModel : PageViewModel
             if (!SetProperty(ref _selectedDisk, value)) return;
             InvalidatePreflight();
             OnPropertyChanged(nameof(RequiredToken));
+            OnPropertyChanged(nameof(ContinueToken));
             OnPropertyChanged(nameof(SelectedDiskSafety));
             OnPropertyChanged(nameof(IsLumiaTarget));
             OnPropertyChanged(nameof(IsStandardTarget));
             OnPropertyChanged(nameof(DeployButtonText));
             OnPropertyChanged(nameof(PlanScriptCaption));
+            ApplyDetectedModel();
             RefreshLumiaPackage();
             PreflightCommand.RaiseCanExecuteChanged();
             RaiseDeployState();
@@ -93,15 +274,26 @@ public sealed class DeploymentViewModel : PageViewModel
     public LumiaModelDescriptor? SelectedLumiaModel
     {
         get => _selectedLumiaModel;
-        set { if (SetProperty(ref _selectedLumiaModel, value)) { InvalidatePreflight(); RefreshLumiaPackage(); MaybeAutoPreflight(); } }
+        set
+        {
+            if (!SetProperty(ref _selectedLumiaModel, value)) return;
+            OnPropertyChanged(nameof(DownloadButtonText));
+            DownloadDriversCommand?.RaiseCanExecuteChanged();
+            InvalidatePreflight(); RefreshLumiaPackage(); MaybeAutoPreflight();
+        }
     }
 
     private string _woaFolder = "";
-    /// <summary>WOA Deployer's "Downloaded" folder (UEFI, BootShim, driver packages).</summary>
+    /// <summary>Where the drivers, UEFI and BootShim are (LES's download folder, or a WOA Deployer "Downloaded" folder).</summary>
     public string WoaFolder
     {
         get => _woaFolder;
-        set { if (SetProperty(ref _woaFolder, value)) { InvalidatePreflight(); RefreshLumiaPackage(); MaybeAutoPreflight(); } }
+        set
+        {
+            if (!SetProperty(ref _woaFolder, value)) return;
+            if (Directory.Exists(value)) S.Config.DriversFolder = value;
+            InvalidatePreflight(); RefreshLumiaPackage(); MaybeAutoPreflight();
+        }
     }
 
     private bool _installDeveloperMenu = true;
@@ -145,13 +337,18 @@ public sealed class DeploymentViewModel : PageViewModel
         }
         OnPropertyChanged(nameof(LumiaPackageOk));
         PreflightCommand?.RaiseCanExecuteChanged();
+        if (ContinueCommand is not null) RaiseDeployState();
     }
 
     private void BrowseWoaFolder()
     {
-        var dlg = new OpenFolderDialog { Title = "Select WOA Deployer's \"Downloaded\" folder" };
+        var dlg = new OpenFolderDialog { Title = "Select the folder with the drivers (UEFI, BootShim and driver packages)" };
         if (Directory.Exists(WoaFolder)) dlg.InitialDirectory = WoaFolder;
-        if (dlg.ShowDialog() == true) WoaFolder = dlg.FolderName;
+        if (dlg.ShowDialog() != true) return;
+        // A WOA Deployer "Downloaded" folder has the Developer Menu next to it; remember it for later downloads.
+        var devMenu = Path.Combine(Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(dlg.FolderName)) ?? "", "Core", "Developer Menu");
+        if (File.Exists(Path.Combine(devMenu, "developermenu.efi"))) S.Config.DeveloperMenuSource = devMenu;
+        WoaFolder = dlg.FolderName;
     }
 
     private static string DescribeLumiaPlan(LumiaDeployPlan plan)
@@ -214,7 +411,8 @@ public sealed class DeploymentViewModel : PageViewModel
             if (IsLumiaTarget)
             {
                 if (SelectedLumiaModel is null) return "Select the phone model in the Lumia card.";
-                if (!LumiaPackageOk) return "The WOA files for this phone are incomplete — see the Lumia card.";
+                if (!LumiaPackageOk) return "The drivers for this phone are incomplete — download them in the Lumia card.";
+                if (string.Equals(ConfirmationToken?.Trim(), ContinueToken, StringComparison.Ordinal)) return "";
                 if (!PreflightOk) return "Run a successful pre-flight first (step 3) — it reads the phone's partition table and builds the in-place plan.";
                 if (!string.Equals(ConfirmationToken?.Trim(), RequiredToken, StringComparison.Ordinal))
                     return $"Type the exact phrase “{RequiredToken}” to confirm.";
@@ -258,7 +456,88 @@ public sealed class DeploymentViewModel : PageViewModel
     private void RaiseDeployState()
     {
         DeployCommand.RaiseCanExecuteChanged();
+        ContinueCommand?.RaiseCanExecuteChanged();
         OnPropertyChanged(nameof(DeployBlockReason));
+        OnPropertyChanged(nameof(ContinueBlockReason));
+    }
+
+    // ---- Continue an interrupted Lumia deployment ----
+
+    /// <summary>The phrase that authorizes finishing an interrupted deployment on the selected phone.</summary>
+    public string ContinueToken =>
+        SelectedDisk is null ? "(select a disk)" : LumiaDeploymentEngine.RequiredContinueToken(SelectedDisk.Number);
+
+    private bool CanContinue() =>
+        IsLumiaTarget && !IsBusy && LumiaPackageOk && SelectedLumiaModel is not null
+        && string.Equals(ConfirmationToken?.Trim(), ContinueToken, StringComparison.Ordinal);
+
+    public string ContinueBlockReason
+    {
+        get
+        {
+            if (!IsLumiaTarget) return "";
+            if (IsBusy) return "Working… please wait.";
+            if (SelectedLumiaModel is null) return "Select the phone model in the Lumia card.";
+            if (!LumiaPackageOk) return "The drivers for this phone are incomplete — download them in the Lumia card.";
+            if (!string.Equals(ConfirmationToken?.Trim(), ContinueToken, StringComparison.Ordinal))
+                return $"To finish an interrupted deployment, type “{ContinueToken}” instead.";
+            return "";
+        }
+    }
+
+    private async Task ContinueAsync()
+    {
+        if (IsBusy || SelectedDisk is null || !IsLumiaTarget) return;
+        IsBusy = true;
+        PreflightCommand.RaiseCanExecuteChanged();
+        RefreshDisksCommand.RaiseCanExecuteChanged();
+        RaiseDeployState();
+        Stages.Clear();
+        OnPropertyChanged(nameof(HasStages));
+        Status = "Finishing the deployment…";
+        try
+        {
+            var result = await S.LumiaDeployment.ContinueAsync(new LumiaDeployConfig
+            {
+                ImagePath = ImagePath,
+                TargetDiskNumber = SelectedDisk.Number,
+                Model = SelectedLumiaModel?.Id ?? LumiaModelId.Unknown,
+                PackageFolder = WoaFolder,
+                InstallDeveloperMenu = InstallDeveloperMenu,
+                Mode = DeploymentMode.Execute,
+                ConfirmationToken = ConfirmationToken
+            }, new Progress<DeploymentStageResult>(UpsertStage));
+
+            Stages.Clear();
+            foreach (var st in result.Stages) Stages.Add(st);
+            OnPropertyChanged(nameof(HasStages));
+            Outcome = result.Outcome;
+            Summary = result.Summary;
+            Warnings = string.Join(Environment.NewLine, result.Warnings);
+            OnPropertyChanged(nameof(HasWarnings));
+            InvalidatePreflight();
+            Status = result.Outcome switch
+            {
+                DeploymentOutcome.Succeeded => "Deployment finished and verified.",
+                DeploymentOutcome.Failed => "Continue failed.",
+                DeploymentOutcome.Aborted => "Cancelled.",
+                _ => "Done."
+            };
+        }
+        catch (Exception ex)
+        {
+            Outcome = DeploymentOutcome.Failed;
+            Summary = "Error: " + ex.Message;
+            Status = "Error.";
+            S.Log.Error("Deploy", ex.Message);
+        }
+        finally
+        {
+            IsBusy = false;
+            PreflightCommand.RaiseCanExecuteChanged();
+            RefreshDisksCommand.RaiseCanExecuteChanged();
+            RaiseDeployState();
+        }
     }
 
     private void InvalidatePreflight()
@@ -306,9 +585,20 @@ public sealed class DeploymentViewModel : PageViewModel
             var keep = SelectedDisk?.Number;
             Disks.Clear();
             foreach (var d in disks) Disks.Add(d);
-            SelectedDisk = Disks.FirstOrDefault(d => d.Number == keep)
-                           ?? Disks.FirstOrDefault(d => d.Safety == DiskSafety.EligibleTarget);
-            Status = $"{Disks.Count} disk(s) found.";
+
+            // A single connected phone is the target automatically; with several, the user picks one.
+            var phones = Disks.Where(d => d.Safety == DiskSafety.PhoneInternalStorage).ToList();
+            SelectedDisk = phones.Count == 1 && !ShowAllDisks ? phones[0]
+                : Disks.FirstOrDefault(d => d.Number == keep && (phones.Count < 2 || d.Safety == DiskSafety.PhoneInternalStorage))
+                  ?? (phones.Count == 0 ? Disks.FirstOrDefault(d => d.Safety == DiskSafety.EligibleTarget) : null);
+            if (phones.Count != 1 && ShowAllDisks) ShowAllDisks = false;
+            ApplyDetectedModel();
+            Status = phones.Count switch
+            {
+                1 => "Phone found — it's the deployment target.",
+                > 1 => $"{phones.Count} phones in mass-storage mode — pick one.",
+                _ => $"{Disks.Count} disk(s) found; no phone in mass-storage mode."
+            };
         }
         catch (Exception ex)
         {

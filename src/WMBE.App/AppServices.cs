@@ -38,6 +38,25 @@ public sealed class AppServices
     public DriveWatcher DriveWatcher { get; }
     public BuildEngine BuildEngine { get; }
 
+    // Stage C/D device-write engines (Modules 2/3/5/6). Live device paths run over an IUsbDevice
+    // transport and are verified on hardware; the pure assessment/validation paths are what the UI
+    // exercises without a connected phone.
+    public PartitionRestoreEngine PartitionRestore { get; }
+    public PartitionDumpEngine PartitionDump { get; }
+    public FfuFlashEngine FfuFlash { get; }
+    public BootloaderUnlockEngine BootloaderUnlock { get; }
+    public EdlRecoveryEngine EdlRecovery { get; }
+    /// <summary>Brick recovery that drives WDRT's thor2.exe (Recovery Center).</summary>
+    public BrickRecoveryEngine BrickRecovery { get; }
+    /// <summary>Flash-mode info, product read, interrupt boot and continue-to-Windows (read-only + mode switches).</summary>
+    public LumiaUefiEngine LumiaUefi { get; }
+
+    /// <summary>Downloads the Lumia WOA packages (drivers, UEFI, BootShim) from GitHub/Azure DevOps.</summary>
+    public WoaDownloadEngine WoaDownload { get; }
+
+    /// <summary>App-wide connected-phone detection (re-scans on every USB change).</summary>
+    public PhoneMonitor Phone { get; }
+
     public WmbeDatabase Database { get; }
     public AppConfig Config { get; }
 
@@ -86,6 +105,14 @@ public sealed class AppServices
         DriveWatcher = new DriveWatcher(() => Workspace.Location, Log);
         BuildEngine = new BuildEngine(ImageEngine, ComponentEngine, DriverEngine, RegistryEngine, StorageEngine, Log);
 
+        PartitionRestore = new PartitionRestoreEngine(PowerShell, Log);
+        PartitionDump = new PartitionDumpEngine(Log);
+        FfuFlash = new FfuFlashEngine(Log);
+        BootloaderUnlock = new BootloaderUnlockEngine(Log);
+        EdlRecovery = new EdlRecoveryEngine(Log);
+        BrickRecovery = new BrickRecoveryEngine(ProcessRunner, DeviceDetection, Log);
+        LumiaUefi = new LumiaUefiEngine(Log);
+
         Database = new WmbeDatabase(AppPaths.DatabasePath, Log);
         Database.Initialize();
 
@@ -94,5 +121,8 @@ public sealed class AppServices
         Workspace.EnsureLayout();
 
         Config = new AppConfig(Database, Workspace);
+
+        WoaDownload = new WoaDownloadEngine(Log);
+        Phone = new PhoneMonitor(this);
     }
 }

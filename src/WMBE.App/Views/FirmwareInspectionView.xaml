@@ -79,6 +79,34 @@
                     </StackPanel>
                 </Border>
 
+                <!-- Flash authorization -->
+                <Border Style="{StaticResource Card}" Margin="0,0,0,12"
+                        Visibility="{Binding HasInfo, Converter={StaticResource BoolToVis}}">
+                    <StackPanel>
+                        <TextBlock Text="Flash to device" Style="{StaticResource H2}" Margin="0,0,0,8"/>
+                        <TextBlock Text="{Binding FlashGateText}" TextWrapping="Wrap" FontWeight="SemiBold">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="Foreground" Value="{DynamicResource State.Bad}"/>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding FlashAllowed}" Value="True">
+                                            <Setter Property="Foreground" Value="{DynamicResource State.Good}"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                        <StackPanel Visibility="{Binding FlashAllowed, Converter={StaticResource BoolToVis}}" Margin="0,10,0,0">
+                            <TextBlock Text="The flash is authorized by typing this exact phrase on the device:" Style="{StaticResource Caption}"/>
+                            <Border Margin="0,6" Padding="10,6" CornerRadius="6" Background="{DynamicResource Bg.CardAlt}" HorizontalAlignment="Left">
+                                <TextBlock Text="{Binding RequiredFlashToken}" FontFamily="{StaticResource MonoFont}" FontWeight="SemiBold"/>
+                            </Border>
+                        </StackPanel>
+                        <TextBlock Style="{StaticResource Caption}" Foreground="{DynamicResource State.Warn}" Margin="0,8,0,0" TextWrapping="Wrap"
+                                   Text="FFU flashing runs over the USB flash-mode transport, which has not been tested on a real phone yet. The original FFU is only read, never modified."/>
+                    </StackPanel>
+                </Border>
+
                 <!-- Details -->
                 <Border Style="{StaticResource Card}" Margin="0,0,0,12"
                         Visibility="{Binding HasInfo, Converter={StaticResource BoolToVis}}">

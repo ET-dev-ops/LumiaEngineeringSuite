@@ -78,9 +78,11 @@ public sealed class EdlRecoveryEngine
             return info;
         }
         var ext = Path.GetExtension(path).ToLowerInvariant();
-        if (ext is not (".mbn" or ".hex" or ".elf" or ".bin"))
+        // .ede/.edp are the Nokia/Microsoft-signed Lumia emergency programmers (e.g. MPRG8992_fh.ede,
+        // RM1104_fh.edp); .mbn/.hex/.elf/.bin are the generic Qualcomm forms.
+        if (ext is not (".mbn" or ".hex" or ".elf" or ".bin" or ".ede" or ".edp"))
         {
-            info.Error = $"\"{ext}\" is not a recognized programmer type (.mbn/.hex/.elf/.bin).";
+            info.Error = $"\"{ext}\" is not a recognized programmer type (.ede/.edp/.mbn/.hex/.elf/.bin).";
             return info;
         }
         info.Size = new FileInfo(path).Length;

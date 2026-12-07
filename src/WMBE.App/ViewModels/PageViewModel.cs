@@ -23,6 +23,14 @@ public abstract class PageViewModel : ObservableObject
     /// <summary>Stable navigation key used by landing cards / hub links. Defaults to the type name.</summary>
     public string NavKey { get; set; } = "";
 
+    /// <summary>Label in the sidebar menu (defaults to the page title).</summary>
+    public string NavTitle { get => _navTitle ?? Title; set => _navTitle = value; }
+    private string? _navTitle;
+
+    private bool _isCurrent;
+    /// <summary>True while this page is the one shown (drives the sidebar highlight).</summary>
+    public bool IsCurrent { get => _isCurrent; set => SetProperty(ref _isCurrent, value); }
+
     private bool _isBusy;
     public bool IsBusy
     {

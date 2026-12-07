@@ -67,6 +67,11 @@ public sealed class LandingViewModel : PageViewModel
                 "Diagnose deployment problems and recover Lumia devices.",
                 "Deployment log viewer · boot-failure analysis · partition inspection · compare runs · recovery",
                 "diagnostics", Go),
+
+            new("Recover a Bricked Phone", "",
+                "Bring a dead or boot-looping Lumia 950 / 950 XL back to Windows 10 Mobile.",
+                "Emergency (9008) or flash mode · firmware cross-checks · thor2 emergency + FFU flash · boot verified",
+                "recovery", Go),
         };
     }
 

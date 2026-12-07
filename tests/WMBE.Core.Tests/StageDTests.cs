@@ -165,4 +165,16 @@ public class StageDTests
         }
         finally { File.Delete(tmp); }
     }
+
+    [Theory]
+    [InlineData(".ede", true)]   // e.g. MPRG8992_fh.ede (Lumia 950)
+    [InlineData(".edp", true)]   // e.g. RM1104_fh.edp
+    [InlineData(".txt", false)]
+    public void Programmer_validation_accepts_lumia_signed_formats(string ext, bool ok)
+    {
+        var tmp = Path.Combine(Path.GetTempPath(), $"les-prog-{Guid.NewGuid():N}{ext}");
+        File.WriteAllBytes(tmp, new byte[] { 1, 2, 3 });
+        try { Assert.Equal(ok, EdlRecoveryEngine.ValidateProgrammer(tmp).Ok); }
+        finally { File.Delete(tmp); }
+    }
 }

@@ -1,0 +1,137 @@
+<UserControl x:Class="Wmbe.App.Views.BootloaderUnlockView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Grid Margin="24,20,24,16">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+
+        <StackPanel Grid.Row="0" Margin="0,0,0,12">
+            <TextBlock Text="Bootloader &amp; Unlock" Style="{StaticResource PageTitle}"/>
+            <TextBlock Text="Assess whether a specific phone can be unlocked, and what it would take. LES ships none of the unlock resources — when a prerequisite is missing the unlock is blocked, never attempted blind, and never reported as successful without on-device verification."
+                       Style="{StaticResource Caption}" Margin="0,2,0,0" TextWrapping="Wrap"/>
+        </StackPanel>
+
+        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+            <StackPanel>
+
+                <!-- Target + resources -->
+                <Border Style="{StaticResource Card}" Margin="0,0,0,12">
+                    <StackPanel>
+                        <TextBlock Text="Target device &amp; unlock resources" Style="{StaticResource H2}" Margin="0,0,0,10"/>
+
+                        <Grid Margin="0,0,0,8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="150"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="Model" Style="{StaticResource Caption}" VerticalAlignment="Center"/>
+                            <ComboBox Grid.Column="1" ItemsSource="{Binding Models}" SelectedItem="{Binding SelectedModel}"
+                                      DisplayMemberPath="FriendlyName" VerticalContentAlignment="Center" HorizontalAlignment="Left" Width="300"/>
+                        </Grid>
+
+                        <CheckBox Content="A phone is connected and readable in flash mode"
+                                  IsChecked="{Binding DeviceInFlashMode}" Margin="0,4,0,10"/>
+
+                        <TextBlock Text="Signed unlock/engineering loader (model-matched)" Style="{StaticResource Caption}" Margin="0,0,0,4"/>
+                        <Grid Margin="0,0,0,8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBox Text="{Binding LoaderPath, UpdateSourceTrigger=PropertyChanged}" VerticalContentAlignment="Center"/>
+                            <Button Grid.Column="1" Content="Browse…" Style="{StaticResource SecondaryButton}" Margin="10,0,0,0" Command="{Binding BrowseLoaderCommand}"/>
+                        </Grid>
+
+                        <TextBlock Text="Patch definitions (model/firmware-matched)" Style="{StaticResource Caption}" Margin="0,0,0,4"/>
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBox Text="{Binding PatchesPath, UpdateSourceTrigger=PropertyChanged}" VerticalContentAlignment="Center"/>
+                            <Button Grid.Column="1" Content="Browse…" Style="{StaticResource SecondaryButton}" Margin="10,0,0,0" Command="{Binding BrowsePatchesCommand}"/>
+                            <Button Grid.Column="2" Content="Assess" Style="{StaticResource PrimaryButton}" Margin="10,0,0,0" Command="{Binding AssessCommand}"/>
+                        </Grid>
+                    </StackPanel>
+                </Border>
+
+                <!-- Report -->
+                <Border Style="{StaticResource Card}" Margin="0,0,0,12"
+                        Visibility="{Binding HasReport, Converter={StaticResource BoolToVis}}">
+                    <StackPanel>
+                        <TextBlock Text="Requirements report" Style="{StaticResource H2}" Margin="0,0,0,8"/>
+                        <TextBlock Text="{Binding Report.Summary}" TextWrapping="Wrap" FontWeight="SemiBold" Margin="0,0,0,10">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="Foreground" Value="{DynamicResource State.Bad}"/>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding Report.CanProceed}" Value="True">
+                                            <Setter Property="Foreground" Value="{DynamicResource State.Good}"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+
+                        <TextBlock Text="Satisfied" Style="{StaticResource Caption}" Foreground="{DynamicResource State.Good}" Margin="0,4,0,2"/>
+                        <ItemsControl ItemsSource="{Binding Satisfied}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <TextBlock Text="{Binding}" Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,1"/>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+
+                        <TextBlock Text="Missing — blocks the unlock" Style="{StaticResource Caption}" Foreground="{DynamicResource State.Bad}" Margin="0,10,0,2"/>
+                        <ItemsControl ItemsSource="{Binding Missing}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <TextBlock Text="{Binding}" Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,1"/>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </Border>
+
+                <!-- Risks / recovery / authorization -->
+                <Border Style="{StaticResource Card}"
+                        Visibility="{Binding HasReport, Converter={StaticResource BoolToVis}}">
+                    <StackPanel>
+                        <TextBlock Text="Risks &amp; recovery" Style="{StaticResource H2}" Margin="0,0,0,8"/>
+                        <ItemsControl ItemsSource="{Binding Risks}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <TextBlock Text="{Binding}" Style="{StaticResource Caption}" Foreground="{DynamicResource State.Warn}" TextWrapping="Wrap" Margin="0,1"/>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <ItemsControl ItemsSource="{Binding Recovery}" Margin="0,6,0,0">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <TextBlock Text="{Binding}" Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,1"/>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+
+                        <Border Margin="0,12,0,0" Padding="12,10" CornerRadius="8" Background="{DynamicResource Bg.Window}">
+                            <StackPanel>
+                                <TextBlock Text="On-device unlock" FontWeight="SemiBold" Margin="0,0,0,4"/>
+                                <TextBlock TextWrapping="Wrap" Style="{StaticResource Caption}">
+                                    <Run Text="When every prerequisite is met, the unlock is authorized by typing this exact phrase on the connected device:"/>
+                                </TextBlock>
+                                <Border Margin="0,6" Padding="10,6" CornerRadius="6" Background="{DynamicResource Bg.CardAlt}" HorizontalAlignment="Left">
+                                    <TextBlock Text="{Binding RequiredUnlockToken}" FontFamily="{StaticResource MonoFont}" FontWeight="SemiBold"/>
+                                </Border>
+                                <TextBlock TextWrapping="Wrap" Style="{StaticResource Caption}"
+                                           Text="The destructive unlock runs over the USB flash transport, which is not yet hardware-verified. Follow the on-device test procedure; LES reports success only after the unlock is confirmed on the phone."/>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+        </ScrollViewer>
+    </Grid>
+</UserControl>

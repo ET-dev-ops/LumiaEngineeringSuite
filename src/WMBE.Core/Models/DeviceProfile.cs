@@ -65,4 +65,27 @@ public static class DeviceProfiles
             new() { Priority = 13, Component = "Cellular modem",        State = HardwareState.Unknown },
         }
     };
+
+    /// <summary>Microsoft Lumia 950 (RM-1104/RM-1105/RM-1118). Same checklist; nothing assumed working.</summary>
+    public static DeviceProfile Lumia950() => new()
+    {
+        Id = "lumia-950",
+        DeviceName = "Microsoft Lumia 950",
+        Architecture = TargetArchitecture.Arm64,
+        Soc = "Qualcomm Snapdragon 808 (MSM8992)",
+        RamGb = 3,
+        StorageGb = 32,
+        Display = "5.2\" AMOLED, 2560×1440 (QHD)",
+        Notes = "WOA hardware support is incomplete; each component's real state is tracked, not assumed.",
+        HardwareChecklist = Lumia950Xl().HardwareChecklist
+            .Select(h => new HardwareComponentStatus
+            {
+                Priority = h.Priority,
+                Component = h.Component == "GPU (Adreno 430)" ? "GPU (Adreno 418)" : h.Component,
+                State = HardwareState.Unknown
+            }).ToList()
+    };
+
+    /// <summary>The profile for a catalogued model.</summary>
+    public static DeviceProfile For(LumiaModelId id) => id == LumiaModelId.Lumia950 ? Lumia950() : Lumia950Xl();
 }

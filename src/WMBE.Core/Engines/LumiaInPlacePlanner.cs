@@ -206,6 +206,63 @@ public static class LumiaInPlacePlanner
         return problems.Count == 0;
     }
 
+    /// <summary>
+    /// Recognises a phone whose in-place deployment was interrupted after repartitioning: a valid Lumia
+    /// layout (unlocked, EFIESP present), no MainOS/Data left, and at the tail exactly one ESP, one MSR
+    /// and one Windows (basic data) partition of a usable size. Anything else is refused, because
+    /// Continue never changes the partition table; use the full deployment instead.
+    /// </summary>
+    public static LumiaResumeState AssessResume(GptLayout? layout, long diskSizeBytes)
+    {
+        var state = new LumiaResumeState();
+        var plan = Build(layout, diskSizeBytes, SpaceAllocationMode.WipeMobile);
+        state.DiskGuid = plan.DiskGuid;
+        state.SectorSize = plan.SectorSize;
+        state.LayoutFingerprint = plan.LayoutFingerprint;
+        state.EfiEsp = plan.EfiEsp;
+        state.FirmwarePartitionCount = plan.Preserve.Count;
+
+        if (!plan.IsValid)
+        {
+            state.Errors.AddRange(plan.Errors);
+            return FinishResume(state);
+        }
+        var mobile = plan.Remove.Where(r => r.Name.Equals("MainOS", StringComparison.OrdinalIgnoreCase)
+                                         || r.Name.Equals("Data", StringComparison.OrdinalIgnoreCase)).ToList();
+        if (mobile.Count > 0)
+            state.Errors.Add("Windows 10 Mobile (" + string.Join(", ", mobile.Select(m => m.Name)) + ") is still on the phone, "
+                           + "so there is no deployment to continue. Use Deploy instead.");
+
+        var esp = plan.Remove.Where(r => r.TypeGuid == GptTypes.Esp).ToList();
+        var msr = plan.Remove.Where(r => r.TypeGuid == GptTypes.MicrosoftReserved).ToList();
+        var win = plan.Remove.Where(r => r.TypeGuid == GptTypes.BasicData && !mobile.Contains(r)).ToList();
+        if (esp.Count != 1 || msr.Count != 1 || win.Count != 1 || plan.Remove.Count != 3)
+            state.Errors.Add($"Expected exactly one SYSTEM (ESP), one MSR and one Windows partition after the firmware "
+                           + $"partitions; found {esp.Count} ESP, {msr.Count} MSR, {win.Count} basic-data and "
+                           + $"{plan.Remove.Count} removable partitions in all. Use Deploy instead.");
+        else
+        {
+            state.System = esp[0];
+            state.Msr = msr[0];
+            state.Windows = win[0];
+            if (state.System.SizeBytes < 32L * 1024 * 1024)
+                state.Errors.Add($"The SYSTEM partition is only {state.System.SizeText}.");
+            if (state.Windows.SizeBytes < SpaceAllocationPlan.MinimumWindowsBytes)
+                state.Errors.Add($"The Windows partition is only {state.Windows.SizeText}.");
+        }
+        return FinishResume(state);
+    }
+
+    private static LumiaResumeState FinishResume(LumiaResumeState s)
+    {
+        s.IsValid = s.Errors.Count == 0;
+        s.Summary = s.IsValid
+            ? $"{s.FirmwarePartitionCount} firmware partitions, then SYSTEM {s.System!.SizeText}, MSR {s.Msr!.SizeText} and "
+              + $"Windows {s.Windows!.SizeText}. The partition table will not be changed."
+            : string.Join(" ", s.Errors);
+        return s;
+    }
+
     private static long AlignUp(long value, long align) => (value + align - 1) / align * align;
     private static long AlignDown(long value, long align) => value / align * align;
 }

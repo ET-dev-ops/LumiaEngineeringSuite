@@ -106,6 +106,23 @@ public static class LumiaPartitionScripts
         return false;
     }
 
+    /// <summary>Parses "LETTER &lt;x&gt; ADDED|EXISTING" from a <see cref="Mount"/> script's output.</summary>
+    public static bool TryParseMounted(string output, out char letter, out bool existing)
+    {
+        letter = '\0';
+        existing = false;
+        foreach (var line in (output ?? "").Split('\n'))
+        {
+            var parts = line.Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            if (parts.Length < 3 || parts[0] != "LETTER" || parts[1].Length != 1 || !char.IsAsciiLetter(parts[1][0])) continue;
+            if (parts[2] != "ADDED" && parts[2] != "EXISTING") continue;
+            letter = char.ToUpperInvariant(parts[1][0]);
+            existing = parts[2] == "EXISTING";
+            return true;
+        }
+        return false;
+    }
+
     /// <summary>
     /// Picks free drive letters for temporary mounts, preferring <paramref name="preferred"/> in order and
     /// then Z down to D. Never returns A, B, C or a letter in <paramref name="used"/>.

@@ -52,8 +52,9 @@ public static class PartitionPlanner
     }
 
     /// <summary>The diskpart script that creates the layout. <c>clean</c> erases the whole disk — the
-    /// caller must have confirmed the target first. Drive letters are assigned afterward by the engine
-    /// (by partition type), not here.</summary>
+    /// caller must have confirmed the target first, and it must never be a phone's internal storage
+    /// (<see cref="DiskSafety.PhoneInternalStorage"/>), whose firmware partitions this would destroy.
+    /// Drive letters are assigned afterward by the engine (by partition type), not here.</summary>
     public static string BuildScript(int diskNumber)
     {
         var sb = new StringBuilder();

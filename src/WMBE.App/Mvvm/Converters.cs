@@ -221,7 +221,7 @@ public sealed class DeploymentStageStatusToBrushConverter : IValueConverter
     public object ConvertBack(object? v, Type t, object? p, CultureInfo c) => Binding.DoNothing;
 }
 
-/// <summary>Disk safety → brush: eligible→green, warning→amber, blocked/too-small→red.</summary>
+/// <summary>Disk safety → brush: eligible→green, warning→amber, blocked/too-small/phone storage→red.</summary>
 public sealed class DiskSafetyToBrushConverter : IValueConverter
 {
     public object Convert(object? value, Type t, object? p, CultureInfo c)

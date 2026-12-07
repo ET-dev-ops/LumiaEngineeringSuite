@@ -17,7 +17,10 @@ namespace Wmbe.Core.Engines;
 ///  • <see cref="DeploymentMode.Preflight"/> is non-destructive (enumerate, classify, validate, plan).
 ///  • <see cref="DeploymentMode.Execute"/> requires admin rights, a target that is not the host
 ///    system/boot disk, and a confirmation token the caller must obtain from the user after showing
-///    the full layout. It never writes to a disk the classifier blocked.
+///    the full layout. It never writes to a disk the classifier did not mark deployable.
+///  • A phone's own internal storage (e.g. a Lumia eMMC in mass-storage mode) is never a target: the
+///    whole-disk <c>clean</c> would erase its bootloaders and brick it. Execute re-verifies the target
+///    (same device, readable, no phone firmware layout) immediately before diskpart runs.
 ///  • Original images are read-only inputs; nothing here modifies the source image or driver files.
 /// </summary>
 public sealed class DeploymentEngine
@@ -76,10 +79,24 @@ public sealed class DeploymentEngine
             PartitionStyle = d.PartitionStyle
         }).ToList();
 
-        foreach (var d in disks) DiskSafetyClassifier.Annotate(d);
-        _log.Info("Deploy", $"{disks.Count} disk(s); eligible targets: {disks.Count(x => x.Safety is DiskSafety.EligibleTarget or DiskSafety.EligibleWithWarning)}.");
+        foreach (var d in disks)
+        {
+            // Read-only GPT probe so a phone's internal storage is recognised by its firmware layout,
+            // not only by its name. Needs admin; without it the probe is skipped and the name check
+            // still applies (and Execute re-probes, elevated, before erasing anything).
+            if (!d.IsBoot && !d.IsSystem)
+                DiskSafetyClassifier.ApplyProbe(d, await ProbeAsync(d.Number, ct).ConfigureAwait(false));
+            DiskSafetyClassifier.Annotate(d);
+        }
+        var phones = disks.Where(x => x.Safety == DiskSafety.PhoneInternalStorage).ToList();
+        foreach (var p in phones)
+            _log.Warn("Deploy", $"Disk {p.Number} ({p.FriendlyName}) is a phone's internal storage — excluded from deployment.");
+        _log.Info("Deploy", $"{disks.Count} disk(s); eligible targets: {disks.Count(x => x.IsDeployable)}.");
         return disks;
     }
+
+    private static Task<DiskProbeResult> ProbeAsync(int diskNumber, CancellationToken ct) =>
+        Task.Run(() => PhysicalDiskReader.Probe(diskNumber), ct);
 
     // ----------------------------------------------------------------------------------
     // Image validation (read-only)
@@ -189,8 +206,9 @@ public sealed class DeploymentEngine
             var disks = await EnumerateDisksAsync(ct).ConfigureAwait(false);
             var disk = disks.FirstOrDefault(d => d.Number == config.TargetDiskNumber);
             if (disk is null) return Fail(s2, $"No disk with number {config.TargetDiskNumber} is connected.");
-            if (disk.Safety == DiskSafety.Blocked) return Fail(s2, disk.SafetyReason);
-            if (disk.Safety == DiskSafety.TooSmall) return Fail(s2, disk.SafetyReason);
+            // Allow-list: only the two deployable classifications pass (Blocked, TooSmall,
+            // PhoneInternalStorage and any future refusal all stop here).
+            if (!disk.IsDeployable) return Fail(s2, disk.SafetyReason);
             if (disk.Safety == DiskSafety.EligibleWithWarning && !config.AcknowledgeWarnings)
                 return Fail(s2, "Target needs explicit acknowledgement: " + disk.SafetyReason);
             if (disk.Safety == DiskSafety.EligibleWithWarning) result.Warnings.Add(disk.SafetyReason);
@@ -222,7 +240,18 @@ public sealed class DeploymentEngine
             var required = RequiredConfirmationToken(disk);
             if (!string.Equals(config.ConfirmationToken?.Trim(), required, StringComparison.Ordinal))
                 return Fail(sg, $"Confirmation token mismatch — expected \"{required}\". Aborted; nothing was written.");
-            End(sg, DeploymentStageStatus.Ok, "Authorized by the user. This is the point of no return — the disk will be erased.");
+            End(sg, DeploymentStageStatus.Ok, "Authorized by the user.");
+
+            // --- Final re-verification, immediately before the erase (fail closed) ---
+            // Fresh enumeration + elevated raw probe: the disk must still be the confirmed device, be
+            // readable, and not carry a phone firmware layout. Nothing has been written yet.
+            var sv = Begin("Re-verify target");
+            var fresh = await EnumerateDisksAsync(ct).ConfigureAwait(false);
+            var current = fresh.FirstOrDefault(d => d.Number == disk.Number);
+            var probe = await ProbeAsync(disk.Number, ct).ConfigureAwait(false);
+            if (!DiskSafetyClassifier.VerifyWipeTarget(disk, current, probe, out var verifyReason))
+                return Fail(sv, verifyReason);
+            End(sv, DeploymentStageStatus.Ok, verifyReason + " This is the point of no return — the disk will be erased.");
 
             // --- Stage 4: partition (DESTRUCTIVE) ---
             var s4 = Begin("Partition disk");

@@ -112,6 +112,7 @@ public sealed class DeploymentViewModel : PageViewModel
         {
             if (IsBusy) return "Working… please wait.";
             if (SelectedDisk is null) return "Select a target disk above.";
+            if (!SelectedDisk.IsDeployable) return "This disk can't be a deployment target: " + SelectedDisk.SafetyReason;
             if (!PreflightOk) return "Run a successful pre-flight first (step 3) — it validates the image, disk and plan.";
             if (SelectedDisk.Safety == DiskSafety.EligibleWithWarning && !AcknowledgeWarnings)
                 return "Tick the confirmation checkbox to acknowledge the target warning.";
@@ -137,7 +138,7 @@ public sealed class DeploymentViewModel : PageViewModel
     protected override async Task InitializeAsync() => await RefreshDisksAsync();
 
     private bool CanDeploy() =>
-        !IsBusy && PreflightOk && SelectedDisk is not null
+        !IsBusy && PreflightOk && SelectedDisk is not null && SelectedDisk.IsDeployable
         && string.Equals(ConfirmationToken?.Trim(), RequiredToken, StringComparison.Ordinal)
         && (SelectedDisk.Safety != DiskSafety.EligibleWithWarning || AcknowledgeWarnings);
 

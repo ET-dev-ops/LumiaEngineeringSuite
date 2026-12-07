@@ -149,6 +149,30 @@
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
+
+                            <!-- Live progress: a real percentage bar during a long stage (DISM apply),
+                                 or an indeterminate spinner for stages that can't report a percentage. -->
+                            <Grid Margin="0,12,0,0" Visibility="{Binding IsBusy, Converter={StaticResource BoolToVis}}">
+                                <!-- Determinate -->
+                                <StackPanel Visibility="{Binding ShowDeterminate, Converter={StaticResource BoolToVis}}">
+                                    <Grid Margin="0,0,0,4">
+                                        <TextBlock Text="{Binding ProgressText}" Foreground="{DynamicResource Fg.Secondary}" FontWeight="SemiBold"/>
+                                        <TextBlock HorizontalAlignment="Right" Foreground="{DynamicResource Fg.Secondary}" FontWeight="SemiBold">
+                                            <Run Text="{Binding Progress, Mode=OneWay, StringFormat={}{0:0}}"/><Run Text="%"/>
+                                        </TextBlock>
+                                    </Grid>
+                                    <ProgressBar Height="12" Minimum="0" Maximum="100" Value="{Binding Progress, Mode=OneWay}"
+                                                 Foreground="{DynamicResource Accent}" Background="{DynamicResource Bg.Window}"/>
+                                </StackPanel>
+                                <!-- Indeterminate -->
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center"
+                                            Visibility="{Binding ShowIndeterminate, Converter={StaticResource BoolToVis}}">
+                                    <ProgressBar IsIndeterminate="True" Width="180" Height="6"
+                                                 Foreground="{DynamicResource Accent}" Background="{DynamicResource Bg.Window}"/>
+                                    <TextBlock Text="{Binding Status}" Margin="12,0,0,0" VerticalAlignment="Center"
+                                               Foreground="{DynamicResource Fg.Muted}"/>
+                                </StackPanel>
+                            </Grid>
                         </StackPanel>
                     </Border>
 

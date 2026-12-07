@@ -39,4 +39,34 @@ public static class PhysicalDiskReader
     }
 
     private static GptLayout Fail(string error) => new() { IsValid = false, Error = error };
+
+    /// <summary>
+    /// Reads <paramref name="length"/> bytes at <paramref name="byteOffset"/> from the raw device,
+    /// read-only — used to verify a write by reading the data back. Offset and length must be sector
+    /// aligned. Returns null on any failure (access denied, disk gone, short read).
+    /// </summary>
+    public static byte[]? ReadRange(int diskNumber, long byteOffset, int length,
+        int sectorSize = GptReader.DefaultSectorSize)
+    {
+        if (diskNumber < 0 || length <= 0) return null;
+        if (byteOffset % sectorSize != 0 || length % sectorSize != 0) return null;
+        try
+        {
+            using var fs = new FileStream(DevicePath(diskNumber), FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+            fs.Seek(byteOffset, SeekOrigin.Begin);
+            var buffer = new byte[length];
+            int read = 0;
+            while (read < length)
+            {
+                int n = fs.Read(buffer, read, length - read);
+                if (n <= 0) break;
+                read += n;
+            }
+            return read == length ? buffer : null;
+        }
+        catch
+        {
+            return null;
+        }
+    }
 }

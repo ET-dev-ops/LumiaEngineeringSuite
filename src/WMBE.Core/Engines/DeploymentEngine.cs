@@ -1,4 +1,6 @@
+using System.Globalization;
 using System.Text;
+using System.Text.RegularExpressions;
 using Wmbe.Core.Infrastructure;
 using Wmbe.Core.Logging;
 using Wmbe.Core.Models;
@@ -240,9 +242,20 @@ public sealed class DeploymentEngine
             result.PartitionsValidated = true;
             End(s5, DeploymentStageStatus.Ok, pv.Detail, evidence: pv.Evidence);
 
-            // --- Stage 6: apply ARM64 image (DESTRUCTIVE) ---
+            // --- Stage 6: apply ARM64 image (DESTRUCTIVE) — reports live % from DISM ---
             var s6 = Begin("Apply Windows image");
-            var ap = await ApplyImageAsync(config, ct).ConfigureAwait(false);
+            s6.Percent = 0;
+            progress?.Report(s6);
+            int lastPct = -1;
+            var ap = await ApplyImageAsync(config, pct =>
+            {
+                if (pct == lastPct) return;        // only push on a real change — don't flood the UI thread
+                lastPct = pct;
+                s6.Percent = pct;
+                s6.Detail = $"Applying ARM64 image to W:\\ … {pct}%";
+                progress?.Report(s6);
+            }, ct).ConfigureAwait(false);
+            s6.Percent = null;
             if (!ap.Success)
                 return Fail(s6, "DISM failed to apply the image.", ap.ExitCode, Tail(ap.StandardOutput, ap.StandardError));
             End(s6, DeploymentStageStatus.Ok, "ARM64 image applied to the Windows partition (W:).", ap.ExitCode);
@@ -406,7 +419,7 @@ public sealed class DeploymentEngine
     private sealed class VolumeDto { public string? DriveLetter { get; set; } public string? FileSystem { get; set; } }
     private sealed class PartDto { public int PartitionNumber { get; set; } public string? DriveLetter { get; set; } public string? GptType { get; set; } public long Size { get; set; } }
 
-    private Task<ProcessResult> ApplyImageAsync(DeploymentConfig config, CancellationToken ct)
+    private Task<ProcessResult> ApplyImageAsync(DeploymentConfig config, Action<int>? onPercent, CancellationToken ct)
     {
         _log.Info("Deploy", $"Applying image index {config.ImageIndex} to W:\\ …");
         var args = new List<string>
@@ -417,7 +430,26 @@ public sealed class DeploymentEngine
             "/ApplyDir:W:\\"
         };
         if (config.Compact) args.Add("/Compact");
-        return _proc.RunAsync("dism.exe", args, timeout: TimeSpan.FromMinutes(60), cancellationToken: ct);
+        return _proc.RunWithProgressAsync("dism.exe", args, segment =>
+        {
+            if (ParsePercent(segment) is int pct) onPercent?.Invoke(pct);
+        }, timeout: TimeSpan.FromMinutes(60), cancellationToken: ct);
+    }
+
+    // DISM, bcdboot and the driver tools all print a redrawing "NN.N%" progress token. Pull the last
+    // percentage out of a freshly-read output segment; returns null when the segment has no percentage.
+    private static readonly Regex PercentRx = new(@"(\d{1,3}(?:[.,]\d+)?)\s*%", RegexOptions.Compiled);
+
+    /// <summary>Extracts the latest completion percentage (0–100) from a tool-output segment, if any.</summary>
+    public static int? ParsePercent(string segment)
+    {
+        if (string.IsNullOrEmpty(segment)) return null;
+        var matches = PercentRx.Matches(segment);
+        if (matches.Count == 0) return null;
+        var raw = matches[^1].Groups[1].Value.Replace(',', '.');
+        return double.TryParse(raw, NumberStyles.Float, CultureInfo.InvariantCulture, out var v)
+            ? (int)Math.Clamp(Math.Round(v, MidpointRounding.AwayFromZero), 0, 100)
+            : null;
     }
 
     private sealed record BootResult(BootConfigResult Result, int ExitCode, string Output);

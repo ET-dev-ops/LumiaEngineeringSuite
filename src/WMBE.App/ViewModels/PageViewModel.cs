@@ -24,10 +24,69 @@ public abstract class PageViewModel : ObservableObject
     public string NavKey { get; set; } = "";
 
     private bool _isBusy;
-    public bool IsBusy { get => _isBusy; set => SetProperty(ref _isBusy, value); }
+    public bool IsBusy
+    {
+        get => _isBusy;
+        set
+        {
+            if (!SetProperty(ref _isBusy, value)) return;
+            // Leaving the busy state clears any determinate progress so the next op starts clean.
+            if (!value) ResetProgress();
+            OnPropertyChanged(nameof(ShowIndeterminate));
+            OnPropertyChanged(nameof(ShowDeterminate));
+        }
+    }
 
     private string _status = "";
     public string Status { get => _status; set => SetProperty(ref _status, value); }
+
+    // ---- Progress (reusable across every page) --------------------------------------------------
+    // A page shows a spinner (indeterminate) while busy, OR a percentage bar once it reports a
+    // determinate percent via SetProgress. Call ResetProgress (or clear IsBusy) to return to spinner.
+
+    private double _progress;          // 0..100
+    private bool _hasProgress;         // true once a determinate percent has been reported
+    private string _progressText = ""; // e.g. "Applying image — 42%"
+
+    /// <summary>Current percentage (0–100). Only meaningful when <see cref="HasProgress"/> is true.</summary>
+    public double Progress { get => _progress; private set => SetProperty(ref _progress, value); }
+
+    /// <summary>True when a real percentage is known (show a determinate bar instead of a spinner).</summary>
+    public bool HasProgress
+    {
+        get => _hasProgress;
+        private set
+        {
+            if (!SetProperty(ref _hasProgress, value)) return;
+            OnPropertyChanged(nameof(ShowIndeterminate));
+            OnPropertyChanged(nameof(ShowDeterminate));
+        }
+    }
+
+    /// <summary>Label shown beside/!inside the progress bar.</summary>
+    public string ProgressText { get => _progressText; private set => SetProperty(ref _progressText, value); }
+
+    /// <summary>Show the spinner: busy but no known percentage.</summary>
+    public bool ShowIndeterminate => IsBusy && !HasProgress;
+
+    /// <summary>Show the percentage bar: busy with a known percentage.</summary>
+    public bool ShowDeterminate => IsBusy && HasProgress;
+
+    /// <summary>Report a determinate percentage (0–100) and optional label. Switches the UI to a real bar.</summary>
+    public void SetProgress(double percent, string? text = null)
+    {
+        Progress = Math.Clamp(percent, 0, 100);
+        if (text is not null) ProgressText = text;
+        if (!HasProgress) HasProgress = true;
+    }
+
+    /// <summary>Return to the spinner state (no known percentage).</summary>
+    public void ResetProgress()
+    {
+        if (HasProgress) HasProgress = false;
+        Progress = 0;
+        ProgressText = "";
+    }
 
     public bool Initialized { get; private set; }
 

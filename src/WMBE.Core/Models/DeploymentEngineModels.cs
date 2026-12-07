@@ -96,11 +96,20 @@ public sealed class DeploymentStageResult
     public int? ExitCode { get; set; }
     public string? Evidence { get; set; }
 
+    /// <summary>Live completion percentage (0–100) for a long stage (e.g. DISM apply); null = indeterminate.</summary>
+    public int? Percent { get; set; }
+
+    /// <summary>True while this stage is running AND reporting a real percentage.</summary>
+    public bool HasPercent => Status == DeploymentStageStatus.Running && Percent is >= 0 and <= 100;
+
+    /// <summary>"42%" while a running stage reports progress, otherwise empty.</summary>
+    public string PercentText => HasPercent ? $"{Percent}%" : "";
+
     public string StatusText => Status switch
     {
         DeploymentStageStatus.Ok => "Ok",
         DeploymentStageStatus.Failed => "Failed",
-        DeploymentStageStatus.Running => "Running",
+        DeploymentStageStatus.Running => HasPercent ? $"{Percent}%" : "Running",
         DeploymentStageStatus.Skipped => "Skipped",
         _ => "Pending"
     };

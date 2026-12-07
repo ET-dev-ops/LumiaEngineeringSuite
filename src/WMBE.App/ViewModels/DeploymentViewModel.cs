@@ -288,7 +288,17 @@ public sealed class DeploymentViewModel : PageViewModel
         else
         {
             var i = Stages.IndexOf(existing);
-            Stages[i] = stage; // replace so the UI refreshes
+            Stages[i] = stage; // replace so the UI refreshes (DeploymentStageResult isn't observable)
+        }
+
+        // Reflect the active stage into the page-level progress indicator: a real percentage bar for a
+        // long stage that reports one (e.g. DISM apply), otherwise the spinner with the stage name.
+        if (stage.Status == DeploymentStageStatus.Running && stage.HasPercent && stage.Percent is int p)
+            SetProgress(p, $"{stage.Name} — {p}%");
+        else if (stage.Status == DeploymentStageStatus.Running)
+        {
+            ResetProgress();
+            Status = stage.Name + "…";
         }
     }
 

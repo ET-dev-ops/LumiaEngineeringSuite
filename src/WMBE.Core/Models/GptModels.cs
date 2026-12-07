@@ -54,6 +54,20 @@ public sealed class GptPartition
     public string SizeText => SizeBytes >= 1024L * 1024 * 1024
         ? $"{SizeBytes / (1024d * 1024 * 1024):N2} GB"
         : $"{SizeBytes / (1024d * 1024):N1} MB";
+
+    /// <summary>A shallow value-copy — used by the GPT editor so edits don't mutate the read result.</summary>
+    public GptPartition Clone() => new()
+    {
+        Number = Number,
+        EntryIndex = EntryIndex,
+        TypeGuid = TypeGuid,
+        UniqueGuid = UniqueGuid,
+        FirstLba = FirstLba,
+        LastLba = LastLba,
+        Attributes = Attributes,
+        Name = Name,
+        SizeBytes = SizeBytes
+    };
 }
 
 /// <summary>
@@ -85,4 +99,22 @@ public sealed class GptLayout
 
     /// <summary>True when both CRC checks passed — the table is structurally intact.</summary>
     public bool CrcIntact => HeaderCrcValid && EntriesCrcValid;
+
+    /// <summary>A deep copy (partitions cloned) so an editor can stage changes safely.</summary>
+    public GptLayout Clone() => new()
+    {
+        IsValid = IsValid,
+        Error = Error,
+        SectorSize = SectorSize,
+        DiskGuid = DiskGuid,
+        Revision = Revision,
+        FirstUsableLba = FirstUsableLba,
+        LastUsableLba = LastUsableLba,
+        PartitionEntryLba = PartitionEntryLba,
+        DeclaredEntryCount = DeclaredEntryCount,
+        EntrySize = EntrySize,
+        HeaderCrcValid = HeaderCrcValid,
+        EntriesCrcValid = EntriesCrcValid,
+        Partitions = Partitions.Select(p => p.Clone()).ToList()
+    };
 }

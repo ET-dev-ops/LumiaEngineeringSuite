@@ -32,7 +32,6 @@ public sealed class BootloaderUnlockViewModel : PageViewModel
             ?? LumiaModelCatalog.ByProductCode(S.Config.LastPhoneRm)
             ?? LumiaModelCatalog.Lumia950Xl;
         _deviceInFlashMode = S.Phone.FlashPhone is not null;
-        S.Phone.Changed += FollowPhone;
 
         BrowseLoaderCommand = new RelayCommand(BrowseLoader);
         BrowsePatchesCommand = new RelayCommand(BrowsePatches);
@@ -59,10 +58,18 @@ public sealed class BootloaderUnlockViewModel : PageViewModel
         _nativeProfileFfuPath = S.Config.UnlockProfileFfuPath;
         _nativeDonorFfuPath = S.Config.UnlockDonorFfuPath;
         AssessNativeCommand = new AsyncRelayCommand(AssessNativeAsync);
-        RunNativeCommand = new AsyncRelayCommand(RunNativeAsync, () => !string.IsNullOrWhiteSpace(NativeToken));
+        // Enable only when the assessment says it can proceed AND the exact confirmation token is typed —
+        // the same gate the engine enforces (NativeBootloaderUnlockEngine.RunAsync: CanProceed + trimmed
+        // ordinal token match). AsyncRelayCommand doesn't auto-requery, so every input below raises it.
+        RunNativeCommand = new AsyncRelayCommand(RunNativeAsync,
+            () => NativeAssessment is { CanProceed: true }
+                  && string.Equals(NativeToken?.Trim(), RequiredNativeToken, StringComparison.Ordinal));
         BrowseNativeProfileCommand = new RelayCommand(BrowseNativeProfile);
         BrowseNativeDonorCommand = new RelayCommand(BrowseNativeDonor);
         BrowseNativeEmergencyCommand = new RelayCommand(BrowseNativeEmergency);
+
+        // Subscribe last, so every command FollowPhone touches already exists when a phone event fires.
+        S.Phone.Changed += FollowPhone;
     }
 
     /// <summary>Follows the phone LES detects app-wide. When the phone names its model (950 vs 950 XL, from the
@@ -77,6 +84,7 @@ public sealed class BootloaderUnlockViewModel : PageViewModel
         DeviceInFlashMode = S.Phone.FlashPhone is not null;
         OnPropertyChanged(nameof(DetectedPhoneText));
         OnPropertyChanged(nameof(RequiredNativeToken));
+        RunNativeCommand.RaiseCanExecuteChanged();
     }
 
     /// <summary>The phone LES detects app-wide right now, shown on this page so it's clear which unit the
@@ -542,7 +550,7 @@ public sealed class BootloaderUnlockViewModel : PageViewModel
     private FlashDeviceInfo? _lastNativeDevice;
 
     private NativeUnlockAssessment? _nativeAssessment;
-    public NativeUnlockAssessment? NativeAssessment { get => _nativeAssessment; private set { SetProperty(ref _nativeAssessment, value); OnPropertyChanged(nameof(HasNativeAssessment)); OnPropertyChanged(nameof(RequiredNativeToken)); } }
+    public NativeUnlockAssessment? NativeAssessment { get => _nativeAssessment; private set { SetProperty(ref _nativeAssessment, value); OnPropertyChanged(nameof(HasNativeAssessment)); OnPropertyChanged(nameof(RequiredNativeToken)); RunNativeCommand.RaiseCanExecuteChanged(); } }
     public bool HasNativeAssessment => NativeAssessment is not null;
 
     private NativeUnlockRunResult? _nativeResult;
@@ -574,7 +582,7 @@ public sealed class BootloaderUnlockViewModel : PageViewModel
     public string NativeToken
     {
         get => _nativeToken;
-        set => SetProperty(ref _nativeToken, value);
+        set { if (SetProperty(ref _nativeToken, value)) RunNativeCommand.RaiseCanExecuteChanged(); }
     }
 
     private string _nativeStatus = "";

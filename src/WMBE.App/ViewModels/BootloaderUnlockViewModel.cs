@@ -27,7 +27,12 @@ public sealed class BootloaderUnlockViewModel : PageViewModel
         NavKey = "bootloaderUnlock";
 
         foreach (var m in LumiaModelCatalog.All) Models.Add(m);
-        _selectedModel = LumiaModelCatalog.Lumia950Xl;
+        // Follow the phone LES detects app-wide (950 vs 950 XL); fall back to the last-seen model, then 950 XL.
+        _selectedModel = S.Phone.ConfirmedModel
+            ?? LumiaModelCatalog.ByProductCode(S.Config.LastPhoneRm)
+            ?? LumiaModelCatalog.Lumia950Xl;
+        _deviceInFlashMode = S.Phone.FlashPhone is not null;
+        S.Phone.Changed += FollowPhone;
 
         BrowseLoaderCommand = new RelayCommand(BrowseLoader);
         BrowsePatchesCommand = new RelayCommand(BrowsePatches);
@@ -59,6 +64,27 @@ public sealed class BootloaderUnlockViewModel : PageViewModel
         BrowseNativeDonorCommand = new RelayCommand(BrowseNativeDonor);
         BrowseNativeEmergencyCommand = new RelayCommand(BrowseNativeEmergency);
     }
+
+    /// <summary>Follows the phone LES detects app-wide. When the phone names its model (950 vs 950 XL, from the
+    /// flash app's platform ID in flash mode), every card and the native confirmation token track it.</summary>
+    private void FollowPhone()
+    {
+        if (S.Phone.ConfirmedModel is { } m)
+        {
+            var match = Models.FirstOrDefault(x => x.Id == m.Id);
+            if (match is not null && !ReferenceEquals(SelectedModel, match)) SelectedModel = match;
+        }
+        DeviceInFlashMode = S.Phone.FlashPhone is not null;
+        OnPropertyChanged(nameof(DetectedPhoneText));
+        OnPropertyChanged(nameof(RequiredNativeToken));
+    }
+
+    /// <summary>The phone LES detects app-wide right now, shown on this page so it's clear which unit the
+    /// cards and the confirmation token refer to.</summary>
+    public string DetectedPhoneText => S.Phone.Primary is { } p
+        ? $"{p.Headline} — {p.ModeText}"
+        : S.Phone.HasPhone ? "Several phones connected — connect one at a time to identify it."
+        : "No phone connected.";
 
     public ObservableCollection<LumiaModelDescriptor> Models { get; } = new();
 
@@ -512,7 +538,7 @@ public sealed class BootloaderUnlockViewModel : PageViewModel
     // for this path, though its assets (SB NV image + PatchDefinitions.xml) are read from the user's install.
 
     private NativeUnlockAssessment? _nativeAssessment;
-    public NativeUnlockAssessment? NativeAssessment { get => _nativeAssessment; private set { SetProperty(ref _nativeAssessment, value); OnPropertyChanged(nameof(HasNativeAssessment)); } }
+    public NativeUnlockAssessment? NativeAssessment { get => _nativeAssessment; private set { SetProperty(ref _nativeAssessment, value); OnPropertyChanged(nameof(HasNativeAssessment)); OnPropertyChanged(nameof(RequiredNativeToken)); } }
     public bool HasNativeAssessment => NativeAssessment is not null;
 
     private NativeUnlockRunResult? _nativeResult;
@@ -556,13 +582,50 @@ public sealed class BootloaderUnlockViewModel : PageViewModel
     public ObservableCollection<string> NativeBlockers { get; } = new();
     public ObservableCollection<string> NativeRecovery { get; } = new();
 
-    public string RequiredNativeToken => SelectedModel is null ? "" : NativeUnlockRunResult.RequiredConfirmationToken(SelectedModel.Id);
+    /// <summary>The exact confirmation phrase for the phone LES detects: the completed assessment's model
+    /// first (the fresh on-device read), then the app-wide detected model, then the manual selection.</summary>
+    public string RequiredNativeToken
+    {
+        get
+        {
+            var model = NativeAssessment?.Model is { } m && m != LumiaModelId.Unknown ? m
+                : S.Phone.ConfirmedModel?.Id ?? SelectedModel?.Id ?? LumiaModelId.Unknown;
+            return model == LumiaModelId.Unknown ? "" : NativeUnlockRunResult.RequiredConfirmationToken(model);
+        }
+    }
 
     public AsyncRelayCommand AssessNativeCommand { get; }
     public AsyncRelayCommand RunNativeCommand { get; }
     public RelayCommand BrowseNativeProfileCommand { get; }
     public RelayCommand BrowseNativeDonorCommand { get; }
     public RelayCommand BrowseNativeEmergencyCommand { get; }
+
+    /// <summary>
+    /// Reads the native-unlock assets (the SB secure-boot NV image + PatchDefinitions.xml) from the user's own
+    /// WPinternals install, located read-only. LES never <b>launches</b> WPinternals for the native path — it only
+    /// reads the asset bytes out of the file. Never throws: when the install (or an asset inside it) can't be read,
+    /// the assessment just lists the assets as a missing prerequisite instead of failing outright.
+    /// </summary>
+    private WpinternalsAssets? TryReadNativeAssets()
+    {
+        try
+        {
+            var wp = WpinternalsLocator.Locate(S.Config.WpinternalsOverridePath);
+            if (!wp.Found || string.IsNullOrEmpty(wp.Path))
+            {
+                S.Log.Info("NativeUnlock", "WPinternals install not found — its unlock assets are listed as a prerequisite. LES does not launch WPinternals for the native path.");
+                return null;
+            }
+            var assets = WpinternalsAssetSource.Read(wp.Path);
+            S.Log.Info("NativeUnlock", $"Read unlock assets from {wp.Path} (read-only; WPinternals is not launched).");
+            return assets;
+        }
+        catch (Exception ex)
+        {
+            S.Log.Warn("NativeUnlock", "Couldn't read the WPinternals unlock assets: " + ex.Message);
+            return null;
+        }
+    }
 
     private async Task AssessNativeAsync()
     {
@@ -583,7 +646,7 @@ public sealed class BootloaderUnlockViewModel : PageViewModel
                 GuessedModel = uefiInfo.Model?.Id ?? LumiaModelId.Unknown,
                 SecureBootEnabled = uefiInfo.Security?.BootloaderSecure
             };
-            var assets = WpinternalsAssetSource.Read(S.Config.WpinternalsOverridePath);
+            var assets = TryReadNativeAssets();
             var assessment = NativeBootloaderUnlockEngine.Assess(device, S.Phone.HasPhone, assets,
                 string.IsNullOrWhiteSpace(NativeProfileFfuPath) ? null : NativeProfileFfuPath,
                 string.IsNullOrWhiteSpace(NativeDonorFfuPath) ? null : NativeDonorFfuPath,
@@ -617,7 +680,7 @@ public sealed class BootloaderUnlockViewModel : PageViewModel
                 NativeStatus = "Couldn't open the flash protocol: " + error;
                 return;
             }
-            var assets = WpinternalsAssetSource.Read(S.Config.WpinternalsOverridePath);
+            var assets = TryReadNativeAssets();
             var engine = new NativeBootloaderUnlockEngine(S.Log);
             var cfg = new NativeUnlockConfig
             {

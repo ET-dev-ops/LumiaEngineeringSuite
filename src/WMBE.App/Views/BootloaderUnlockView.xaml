@@ -329,6 +329,11 @@
                         <TextBlock TextWrapping="Wrap" Style="{StaticResource Caption}" Margin="0,0,0,10"
                                    Text="Reproduces WPinternals' Spec B bootloader unlock from reverse engineering: the UEFI flash-app memory-corruption exploit, GPT edits, secure-boot-disabled NV image, and EFIESP patches all run natively over the USB flash transport. LES never launches WPinternals for this path — but its assets (SB image + PatchDefinitions.xml) are read from your install. NOT hardware-tested; high risk of EDL brick."/>
 
+                        <TextBlock Style="{StaticResource Caption}" Margin="0,0,0,8" TextWrapping="Wrap">
+                            <Run Text="Detected phone:" FontWeight="SemiBold"/>
+                            <Run Text="{Binding DetectedPhoneText, Mode=OneWay}"/>
+                        </TextBlock>
+
                         <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
                             <Button Content="Check phone &amp; assets" Style="{StaticResource SecondaryButton}" Command="{Binding AssessNativeCommand}"/>
                             <TextBlock Text="{Binding NativeStatus}" Style="{StaticResource Caption}" VerticalAlignment="Center" Margin="12,0,0,0" TextWrapping="Wrap"/>

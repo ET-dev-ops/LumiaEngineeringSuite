@@ -115,6 +115,18 @@ mass-storage mode). That erased its boot chain and dropped it into Qualcomm EDL 
   an **already-unlocked** phone in mass-storage mode (no exploit): it patches the mounted MainOS (950/950 XL
   = MainOS only) with hash verification + per-definition rollback, behind admin + a typed token
   (`ENABLE ROOT` / `DISABLE ROOT`). Not hardware-tested.
+- **Native FFU flash (Flash Firmware page; `docs/features/LUMIA_FLASH.md`).** LES flashes a *signed* FFU
+  to a phone **already in flash mode** natively over the flash-app protocol (`NOKXFS`) — no thor2, no WP.
+  Signed flash = no exploit/signature-skip bit, so no unlocked bootloader needed, but the FFU must be
+  signed for the phone. The real framing lives as pure static builders on `LumiaFlashProtocol`
+  (`BuildFfuHeaderV1`/`BuildFfuPayloadV1`/`BuildFfuPayloadV2`/`ParseFlashReply`, all big-endian), and
+  `FlashFfu(ffuPath,…)` streams one chunk per payload with synchronous acks — this **replaced the earlier
+  guessed FFU framing**. `FfuFlashPlanner`→`FfuFlashLayout` finds the header end / chunk size / chunk
+  count. V1 vs V2 is chosen from NOKV **subblock 0x10** (`SecureFfuProtocolMask`, now decoded; real 950 =
+  `0x000F`). `FfuFlashEngine` does preflight (identity + `FfuCompatibilityChecker`) → typed-token
+  (`FLASH <MODEL>`) execute → post-flash readback verify. **Not hardware-tested.** It does **not** recover
+  an EDL (9008) brick (that still needs Recovery Center / thor2's Qualcomm emergency programmer) and does
+  **not** unlock a locked bootloader (that's `LUMIA_UNLOCK.md` layer 3, still not recovered).
 - **`WinUsbDevice` must open with `FILE_FLAG_OVERLAPPED`.** Without it `WinUsb_Initialize` fails with
   Win32 error 6 (fixed 2026-12-07; before that no LES WinUSB call could have worked).
 - **`ProcessRunner` kills its child on timeout or cancel.** Never pass either to a thor2 run.

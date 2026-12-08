@@ -97,8 +97,7 @@ public sealed class BootloaderUnlockEngine
             }
 
             // Flash the supplied, validated loader (the exploit/boot resource the user provided).
-            await using (var loader = File.OpenRead(cfg.Resources.LoaderPath!))
-                await Task.Run(() => protocol.FlashFfu(loader, null, ct), ct).ConfigureAwait(false);
+            await Task.Run(() => protocol.FlashFfu(cfg.Resources.LoaderPath!, null, ct), ct).ConfigureAwait(false);
 
             result.Attempted = true;
             // Re-read device identity; a true "is it unlocked?" check requires booting the phone, so the

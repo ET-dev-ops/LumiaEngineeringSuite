@@ -135,6 +135,121 @@ public sealed class LumiaFlashProtocol
     }
 
     // ===================================================================================
+    //  Secure-FFU flash framing (NOKXFS) — pure, unit-tested
+    //
+    //  The real wire format of a signed-FFU flash, reconstructed from the documented framing of
+    //  WPinternals' LumiaFlashAppModel.FlashFFU (byte offsets only, no code copied); see
+    //  docs/features/LUMIA_FLASH.md. All multi-byte fields are BIG-ENDIAN; the reply result code is a
+    //  big-endian u16 at bytes 6-7 (0 = OK). This is a *signed* flash — no exploit or signature-skip
+    //  bit is set (every option byte is 0), exactly as WPinternals and thor2 do it. These builders
+    //  replace the earlier guessed FFU framing; they remain NOT hardware-tested.
+    // ===================================================================================
+
+    /// <summary>Secure-FFU flash command signature.</summary>
+    public const string SecureFlashSignature = "NOKXFS";
+
+    // SecureFfuSupportedProtocolMask bits (reported in the NOKV info readout, subblock 0x10).
+    public const int ProtocolSyncV1 = 1;
+    public const int ProtocolAsyncV1 = 2;
+    public const int ProtocolSyncV2 = 4;
+    public const int ProtocolAsyncV2 = 8;
+    public const int ProtocolAsyncV3 = 16;
+
+    /// <summary>
+    /// The FFU header packet (WPinternals' SendFfuHeaderV1 — used for every protocol version). Total
+    /// 0x20 + <paramref name="ffuHeaderBytes"/>.Length; carries the first H bytes of the FFU file.
+    /// </summary>
+    public static byte[] BuildFfuHeaderV1(byte[] ffuHeaderBytes)
+    {
+        if (ffuHeaderBytes is null) throw new ArgumentNullException(nameof(ffuHeaderBytes));
+        int h = ffuHeaderBytes.Length;
+        var p = new byte[0x20 + h];
+        WriteAscii(p, SecureFlashSignature);        // 0x00
+        WriteUInt16BE(p, 0x06, (ushort)ProtocolSyncV1); // 0x06 protocol = SyncV1 (1)
+        p[0x08] = 0;                                 // progress
+        p[0x0B] = 1;                                 // subblock count
+        WriteUInt32BE(p, 0x0C, 0x0B);                // subblock type
+        WriteUInt32BE(p, 0x10, (uint)(h + 0x0C));    // subblock length
+        WriteUInt32BE(p, 0x14, 0);                   // header type
+        WriteUInt32BE(p, 0x18, (uint)h);             // payload (header) length
+        p[0x1C] = 0;                                 // options (0 — no skip)
+        Buffer.BlockCopy(ffuHeaderBytes, 0, p, 0x20, h);
+        return p;
+    }
+
+    /// <summary>The V1 payload-chunk packet (SyncV1 phones). Total 0x1C + data.Length.</summary>
+    public static byte[] BuildFfuPayloadV1(byte[] data, int progressPercent)
+    {
+        if (data is null) throw new ArgumentNullException(nameof(data));
+        int n = data.Length;
+        var p = new byte[0x1C + n];
+        WriteAscii(p, SecureFlashSignature);
+        WriteUInt16BE(p, 0x06, (ushort)ProtocolSyncV1);
+        p[0x08] = ClampProgress(progressPercent);
+        p[0x0B] = 1;
+        WriteUInt32BE(p, 0x0C, 0x0C);                // subblock type
+        WriteUInt32BE(p, 0x10, (uint)(n + 8));       // subblock length
+        WriteUInt32BE(p, 0x14, (uint)n);             // payload length
+        p[0x18] = 0;                                 // data options (bit0 = verify; off)
+        Buffer.BlockCopy(data, 0, p, 0x1C, n);
+        return p;
+    }
+
+    /// <summary>The V2 payload-chunk packet (SyncV2 phones). Total 0x20 + data.Length.</summary>
+    public static byte[] BuildFfuPayloadV2(byte[] data, int progressPercent)
+    {
+        if (data is null) throw new ArgumentNullException(nameof(data));
+        int n = data.Length;
+        var p = new byte[0x20 + n];
+        WriteAscii(p, SecureFlashSignature);
+        WriteUInt16BE(p, 0x06, (ushort)ProtocolSyncV2); // 4
+        p[0x08] = ClampProgress(progressPercent);
+        p[0x0B] = 1;
+        WriteUInt32BE(p, 0x0C, 0x1B);                // subblock type
+        WriteUInt32BE(p, 0x10, (uint)(n + 0x0C));    // subblock length
+        WriteUInt32BE(p, 0x14, (uint)n);             // payload length
+        p[0x18] = 0;                                 // data options
+        Buffer.BlockCopy(data, 0, p, 0x20, n);
+        return p;
+    }
+
+    /// <summary>
+    /// Reads the result of a flash reply: big-endian u16 at bytes 6-7 (0 = OK). A 4-byte reply to a
+    /// header means "not supported". Returns (code, human-error-or-null).
+    /// </summary>
+    public static (ushort Code, string? Error) ParseFlashReply(byte[]? reply)
+    {
+        if (reply is null || reply.Length == 0) return (0xFFFF, "The phone didn't reply (the connection may have dropped).");
+        if (reply.Length == 4) return (0xFFFF, "The phone rejected the request as not supported.");
+        if (reply.Length < 8) return (0xFFFF, $"Short flash reply ({reply.Length} bytes).");
+        ushort code = (ushort)((reply[6] << 8) | reply[7]);
+        return (code, code == 0 ? null : DescribeFlashError(code));
+    }
+
+    /// <summary>True when a flash reply reports success (result code 0).</summary>
+    public static bool IsFlashOk(byte[]? reply) => ParseFlashReply(reply).Code == 0;
+
+    /// <summary>Human text for a flash-app error code (from the documented NOKXFS error set).</summary>
+    public static string DescribeFlashError(ushort code) => code switch
+    {
+        0x0000 => "OK",
+        0x0012 => "Authentication required (the bootloader wouldn't accept this flash).",
+        0x1100 => "Invalid signature — the FFU isn't signed for this phone.",
+        0x1106 => "Security-header validation failed.",
+        0x1003 => "Hash mismatch — the FFU data didn't verify.",
+        0x1004 => "Security-header import missing.",
+        0x0004 => "Flash write failed on the device.",
+        0x000D => "Flash verify failed on the device.",
+        0x100B => "Too much payload data.",
+        0x1007 => "The payload didn't contain all the expected data.",
+        _ => $"Flash error 0x{code:X4}."
+    };
+
+    private static byte ClampProgress(int p) => (byte)Math.Clamp(p, 0, 100);
+    private static void WriteAscii(byte[] buf, string s) => Encoding.ASCII.GetBytes(s).CopyTo(buf, 0);
+    private static void WriteUInt16BE(byte[] buf, int off, ushort v) { buf[off] = (byte)(v >> 8); buf[off + 1] = (byte)v; }
+
+    // ===================================================================================
     //  Live operations — I/O via IUsbDevice (hardware-verified separately)
     // ===================================================================================
 
@@ -243,27 +358,83 @@ public sealed class LumiaFlashProtocol
     }
 
     /// <summary>
-    /// Streams an FFU image to the device's flash application. <b>DESTRUCTIVE and wire-format
-    /// hardware-pending</b> — the FFU flash command framing (header handshake + chunked payload) must be
-    /// confirmed against a capture before any real use. Reports byte progress; callers gate this behind
-    /// typed confirmation and verify by re-reading device state afterward.
+    /// Flashes a signed FFU to the device's flash application over the real secure-flash protocol
+    /// (<c>NOKXFS</c>): send the FFU header packet, then stream the chunk payload with synchronous acks,
+    /// choosing the V1 or V2 payload framing from the phone's advertised protocol mask. This is a
+    /// <b>signed</b> flash — no exploit or signature-skip bit is set — exactly what WPinternals and thor2
+    /// do; it does not require an unlocked bootloader. The FFU file is read-only.
+    ///
+    /// <para><b>DESTRUCTIVE and NOT hardware-tested.</b> The framing is reconstructed from WPinternals'
+    /// documented byte layout, not confirmed against a live capture. Each packet's reply is checked
+    /// (<see cref="IsFlashOk"/>); a non-OK reply aborts with the device's error text. Callers gate this
+    /// behind a typed confirmation and verify by re-reading device state afterward. Does not reboot the
+    /// phone — the caller verifies first, then reboots via <see cref="Signatures.RebootNormal"/>.</para>
     /// </summary>
-    public void FlashFfu(Stream ffu, IProgress<FlashProgress>? progress = null, CancellationToken ct = default, int timeoutMs = 120_000)
+    public void FlashFfu(string ffuPath, IProgress<FlashProgress>? progress = null, CancellationToken ct = default, int timeoutMs = 120_000)
     {
-        if (ffu is null) throw new ArgumentNullException(nameof(ffu));
-        long total = ffu.CanSeek ? ffu.Length : 0;
-        long sent = 0;
-        var buffer = new byte[0x20000]; // 128 KiB chunks
-        int read;
-        // Announce the flash with a transfer command carrying an 'F' (FFU) sub-tag, then stream the file.
-        _usb.Write(BuildCommand(Signatures.Transfer, new byte[] { (byte)'F' }), timeoutMs);
-        while ((read = ffu.Read(buffer, 0, buffer.Length)) > 0)
+        if (string.IsNullOrEmpty(ffuPath)) throw new ArgumentException("FFU path required.", nameof(ffuPath));
+
+        var layout = FfuFlashPlanner.Plan(ffuPath);
+        if (!layout.Ok) throw new UsbTransferException("Cannot flash this FFU: " + layout.Error);
+
+        // Which secure-flash protocol does the phone accept? (NOKV subblock 0x10.)
+        _usb.Write(BuildCommand(Signatures.Version), timeoutMs);
+        var info = LumiaUefiProtocol.ParseInfo(_usb.Read(0x4000, timeoutMs));
+        ushort mask = info.SecureFfuProtocolMask ?? (ushort)ProtocolSyncV1; // older flash apps: assume V1
+        bool useV2 = (mask & ProtocolSyncV2) != 0;
+        if ((mask & (ProtocolSyncV1 | ProtocolSyncV2)) == 0)
+            throw new UsbTransferException($"The phone doesn't advertise a supported secure-flash protocol (mask 0x{mask:X4}).");
+
+        _log?.Info("Flash", $"Native FFU flash: {layout.TotalChunkCount} × {layout.ChunkSize}-byte chunks, " +
+                            $"{(useV2 ? "SyncV2" : "SyncV1")} framing, platform {layout.PlatformId}.");
+
+        using var fs = File.OpenRead(ffuPath);
+        long total = layout.FlashBytes;
+
+        // 1) FFU header packet — the first H bytes of the file.
+        var header = ReadExactly(fs, layout.HeaderLength);
+        SendAndCheck(BuildFfuHeaderV1(header), "FFU header", timeoutMs);
+        long sent = header.Length;
+        progress?.Report(new FlashProgress { Stage = "Flashing FFU", BytesSent = sent, TotalBytes = total });
+
+        // 2) Chunk payload — one chunk per packet, each acknowledged before the next.
+        var chunk = new byte[layout.ChunkSize];
+        for (int n = 0; n < layout.TotalChunkCount; n++)
         {
             ct.ThrowIfCancellationRequested();
-            var chunk = read == buffer.Length ? buffer : buffer[..read];
-            _usb.Write(chunk, timeoutMs);
-            sent += read;
+            FillExactly(fs, chunk);
+            int pct = (int)((long)(n + 1) * 100 / layout.TotalChunkCount);
+            var packet = useV2 ? BuildFfuPayloadV2(chunk, pct) : BuildFfuPayloadV1(chunk, pct);
+            SendAndCheck(packet, $"chunk {n + 1}/{layout.TotalChunkCount}", timeoutMs);
+            sent += chunk.Length;
             progress?.Report(new FlashProgress { Stage = "Flashing FFU", BytesSent = sent, TotalBytes = total });
+        }
+    }
+
+    /// <summary>Writes a packet and throws with the device's error text if its reply isn't OK.</summary>
+    private void SendAndCheck(byte[] packet, string what, int timeoutMs)
+    {
+        _usb.Write(packet, timeoutMs);
+        var reply = _usb.Read(0x1000, timeoutMs);
+        var (code, error) = ParseFlashReply(reply);
+        if (code != 0) throw new UsbTransferException($"Flash failed at {what}: {error}");
+    }
+
+    private static byte[] ReadExactly(Stream s, long count)
+    {
+        var buf = new byte[checked((int)count)];
+        FillExactly(s, buf);
+        return buf;
+    }
+
+    private static void FillExactly(Stream s, byte[] buf)
+    {
+        int read = 0;
+        while (read < buf.Length)
+        {
+            int n = s.Read(buf, read, buf.Length - read);
+            if (n <= 0) throw new UsbTransferException("The FFU file ended before the expected number of bytes was read.");
+            read += n;
         }
     }
 

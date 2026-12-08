@@ -82,8 +82,7 @@ public sealed class FfuFlashEngine
                 return Fail($"Confirmation token mismatch — expected \"{required}\". Nothing was flashed.");
 
             _log.Info("Flash", $"Flashing FFU {Path.GetFileName(cfg.FfuPath)} to {plan.DeviceModel}…");
-            await using (var fs = File.OpenRead(cfg.FfuPath))
-                await Task.Run(() => protocol.FlashFfu(fs, progress, ct), ct).ConfigureAwait(false);
+            await Task.Run(() => protocol.FlashFfu(cfg.FfuPath, progress, ct), ct).ConfigureAwait(false);
 
             // --- Verify: device must still answer a readout after the flash ---
             var after = protocol.ReadDeviceInfo();

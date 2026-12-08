@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using Wmbe.App.Services;
+using Wmbe.Core.Devices;
 using Wmbe.Core.Engines;
 using Wmbe.Core.Infrastructure;
 using Wmbe.Core.Logging;
@@ -49,6 +50,20 @@ public sealed class AppServices
     public BrickRecoveryEngine BrickRecovery { get; }
     /// <summary>Flash-mode info, product read, interrupt boot and continue-to-Windows (read-only + mode switches).</summary>
     public LumiaUefiEngine LumiaUefi { get; }
+
+    /// <summary>Native signed-FFU flash over the flash-mode USB interface (no thor2). Not hardware-tested.</summary>
+    public FfuFlashEngine FfuFlash { get; }
+
+    /// <summary>
+    /// Opens the live Lumia flash-mode interface for a <b>write</b> session (native FFU flash). Returns the
+    /// protocol bound to an opened USB device the caller must dispose, or an error. Uses the same interface
+    /// GUID as the read-only <see cref="LumiaUefi"/> path; callers suspend <see cref="LumiaUefi"/> first so
+    /// the read-only poller doesn't contend for the handle.
+    /// </summary>
+    public (LumiaFlashProtocol? Protocol, IUsbDevice? Device, string Error) OpenFlashProtocol()
+        => WinUsbDevice.TryOpen(LumiaUefiProtocol.InterfaceGuid, null, out var dev, out var err)
+            ? (new LumiaFlashProtocol(dev!, Log), dev, "")
+            : (null, null, err);
 
     /// <summary>Downloads the Lumia WOA packages (drivers, UEFI, BootShim) from GitHub/Azure DevOps.</summary>
     public WoaDownloadEngine WoaDownload { get; }
@@ -110,6 +125,7 @@ public sealed class AppServices
         EdlRecovery = new EdlRecoveryEngine(Log);
         BrickRecovery = new BrickRecoveryEngine(ProcessRunner, DeviceDetection, Log);
         LumiaUefi = new LumiaUefiEngine(Log);
+        FfuFlash = new FfuFlashEngine(Log);
 
         Database = new WmbeDatabase(AppPaths.DatabasePath, Log);
         Database.Initialize();

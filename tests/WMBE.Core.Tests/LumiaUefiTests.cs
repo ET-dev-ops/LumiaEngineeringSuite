@@ -45,7 +45,9 @@ public class LumiaUefiTests
         Assert.False(s.Authenticated);
         Assert.True(s.BootloaderSecure); // matches WPinternals after the thor2 recovery: locked
         Assert.Contains("locked", info.BootloaderText);
-        Assert.Equal(new byte[] { 0x10 }, info.OtherSubblocks);
+        Assert.Equal((ushort)0x000F, info.SecureFfuProtocolMask); // SyncV1|AsyncV1|SyncV2|AsyncV2
+        Assert.True(info.SupportsSecureFlashV2);
+        Assert.Empty(info.OtherSubblocks);
     }
 
     [Fact]

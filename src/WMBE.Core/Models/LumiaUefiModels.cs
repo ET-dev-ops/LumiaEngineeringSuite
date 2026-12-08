@@ -51,6 +51,14 @@ public sealed class LumiaUefiInfo
 
     public uint? TransferSize { get; set; }
     public uint? WriteBufferSize { get; set; }
+    /// <summary>
+    /// SecureFfuSupportedProtocolMask (NOKV subblock 0x10): which secure-FFU flash protocols the phone
+    /// accepts. Bits: 1=SyncV1, 2=AsyncV1, 4=SyncV2, 8=AsyncV2, 16=AsyncV3. Null when the phone didn't
+    /// report it (older flash app) — then a V1 flash is the safe assumption.
+    /// </summary>
+    public ushort? SecureFfuProtocolMask { get; set; }
+    /// <summary>True when the phone advertises the SyncV2 secure-FFU flash protocol (mask bit 4).</summary>
+    public bool SupportsSecureFlashV2 => (SecureFfuProtocolMask & 0x04) != 0;
     public uint? EmmcSectors { get; set; }
     public uint? SdCardSectors { get; set; }
     /// <summary>e.g. "Microsoft.MSM8992.P6218.1.1".</summary>

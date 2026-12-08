@@ -162,6 +162,8 @@ public static class LumiaUefiProtocol
             case 0x04 when v.Length >= 4: info.SdCardSectors = U32(v); return true;
             case 0x05: info.PlatformId = Encoding.ASCII.GetString(v).Trim(' ', '\0'); return true;
             case 0x0D when v.Length >= 2: info.AsyncSupport = v[1] == 1; return true;
+            // SecureFfuSupportedProtocolMask: version byte, then a big-endian u16 mask.
+            case 0x10 when v.Length >= 3: info.SecureFfuProtocolMask = (ushort)((v[1] << 8) | v[2]); return true;
             case 0x0F when v.Length >= 8:
                 info.Security = new LumiaSecurityState
                 {

@@ -21,6 +21,7 @@
         <DataTemplate DataType="{x:Type vm:PartitionManagerViewModel}"><views:PartitionManagerView/></DataTemplate>
         <DataTemplate DataType="{x:Type vm:BootloaderUnlockViewModel}"><views:BootloaderUnlockView/></DataTemplate>
         <DataTemplate DataType="{x:Type vm:RootAccessViewModel}"><views:RootAccessView/></DataTemplate>
+        <DataTemplate DataType="{x:Type vm:FlashFirmwareViewModel}"><views:FlashFirmwareView/></DataTemplate>
         <DataTemplate DataType="{x:Type vm:BackupRestoreViewModel}"><views:BackupRestoreView/></DataTemplate>
         <DataTemplate DataType="{x:Type vm:RecoveryCenterViewModel}"><views:RecoveryCenterView/></DataTemplate>
         <DataTemplate DataType="{x:Type vm:DashboardViewModel}"><views:DashboardView/></DataTemplate>

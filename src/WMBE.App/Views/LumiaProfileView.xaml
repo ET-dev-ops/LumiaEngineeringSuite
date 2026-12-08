@@ -10,8 +10,14 @@
         </Grid.RowDefinitions>
 
         <StackPanel Grid.Row="0" Margin="0,0,0,14">
-            <TextBlock Text="{Binding Profile.DeviceName}" Style="{StaticResource PageTitle}"/>
+            <Grid>
+                <TextBlock Text="{Binding Profile.DeviceName}" Style="{StaticResource PageTitle}"/>
+                <ComboBox HorizontalAlignment="Right" VerticalAlignment="Center" MinWidth="220"
+                          ItemsSource="{Binding Models}" SelectedItem="{Binding SelectedModel}" DisplayMemberPath="FriendlyName"
+                          Visibility="{Binding CanChooseModel, Converter={StaticResource BoolToVis}}"/>
+            </Grid>
             <TextBlock Text="{Binding Specs}" Style="{StaticResource Caption}" Margin="0,2,0,0" TextWrapping="Wrap"/>
+            <TextBlock Text="{Binding SourceText}" Style="{StaticResource Caption}" Margin="0,2,0,0" TextWrapping="Wrap"/>
         </StackPanel>
 
         <Border Grid.Row="1" Style="{StaticResource Card}" Margin="0,0,0,12">

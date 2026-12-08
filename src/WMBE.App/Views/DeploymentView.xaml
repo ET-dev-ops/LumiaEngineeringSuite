@@ -86,12 +86,33 @@
                     <Border Style="{StaticResource Card}" Margin="0,0,0,12">
                         <StackPanel>
                             <Grid Margin="0,0,0,10">
-                                <TextBlock Text="2 · Target disk" Style="{StaticResource H2}"/>
-                                <Button HorizontalAlignment="Right" Content="Refresh" Style="{StaticResource SecondaryButton}"
-                                        Padding="12,4" Command="{Binding RefreshDisksCommand}"/>
+                                <TextBlock Text="2 · Target" Style="{StaticResource H2}"/>
+                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                                    <Button Content="{Binding DiskListToggleText}" Style="{StaticResource SecondaryButton}"
+                                            Padding="12,4" Command="{Binding ToggleDiskListCommand}"
+                                            Visibility="{Binding CanToggleDiskList, Converter={StaticResource BoolToVis}}"/>
+                                    <Button Content="Refresh" Style="{StaticResource SecondaryButton}" Margin="8,0,0,0"
+                                            Padding="12,4" Command="{Binding RefreshDisksCommand}"/>
+                                </StackPanel>
                             </Grid>
+
+                            <!-- One phone connected: it is the target, no list to pick from. -->
+                            <Border Padding="12,10" CornerRadius="8" Background="{DynamicResource Bg.CardAlt}"
+                                    Visibility="{Binding ShowAutoTarget, Converter={StaticResource BoolToVis}}">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="&#xE8EA;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="18"
+                                               Foreground="{DynamicResource Accent}" VerticalAlignment="Center"/>
+                                    <StackPanel Margin="12,0,0,0">
+                                        <TextBlock Text="{Binding AutoTargetText}" FontWeight="SemiBold"/>
+                                        <TextBlock Text="Picked automatically: it's the only Lumia connected in mass-storage mode. Its internal storage is never erased; it gets the in-place deployment below."
+                                                   Style="{StaticResource Caption}" TextWrapping="Wrap"/>
+                                    </StackPanel>
+                                </StackPanel>
+                            </Border>
+
                             <ListBox ItemsSource="{Binding Disks}" SelectedItem="{Binding SelectedDisk}"
                                      Background="Transparent" BorderThickness="0" MaxHeight="190"
+                                     Visibility="{Binding ShowDiskList, Converter={StaticResource BoolToVis}}"
                                      ScrollViewer.HorizontalScrollBarVisibility="Disabled">
                                 <ListBox.ItemTemplate>
                                     <DataTemplate>
@@ -106,8 +127,91 @@
                                     </DataTemplate>
                                 </ListBox.ItemTemplate>
                             </ListBox>
-                            <TextBlock Text="The host system/boot disk and read-only disks are blocked automatically and can never be selected as a target."
-                                       Style="{StaticResource Caption}" Margin="0,8,0,0" TextWrapping="Wrap"/>
+                            <TextBlock Text="{Binding DiskListHint}" Style="{StaticResource Caption}" Margin="0,8,0,0" TextWrapping="Wrap"
+                                       Visibility="{Binding ShowDiskList, Converter={StaticResource BoolToVis}}"/>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- 2b. Lumia in-place deployment (only when the target is a phone's internal storage) -->
+                    <Border Style="{StaticResource Card}" Margin="0,0,0,12" BorderBrush="{DynamicResource Accent}" BorderThickness="1"
+                            Visibility="{Binding IsLumiaTarget, Converter={StaticResource BoolToVis}}">
+                        <StackPanel>
+                            <TextBlock Text="Lumia phone · in-place deployment" Style="{StaticResource H2}" Margin="0,0,0,6"/>
+                            <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource Fg.Secondary}"
+                                       Text="Like WOA Deployer: the phone's firmware, configuration and device-unique partitions are kept exactly as they are. Only Windows 10 Mobile's MainOS and Data are removed (your phone data is erased) and SYSTEM, MSR and Windows are created in the space they free. The bootloader must already be unlocked with WPinternals."/>
+
+                            <TextBlock Text="Phone" Style="{StaticResource Caption}" Margin="0,12,0,4"/>
+                            <TextBlock Text="{Binding LumiaModelText}" TextWrapping="Wrap">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="Foreground" Value="{DynamicResource State.Warn}"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding LumiaModelDetected}" Value="True">
+                                                <Setter Property="Foreground" Value="{DynamicResource Fg.Primary}"/>
+                                                <Setter Property="FontWeight" Value="SemiBold"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+                            <ComboBox ItemsSource="{Binding LumiaModels}" SelectedItem="{Binding SelectedLumiaModel}" Margin="0,6,0,0"
+                                      DisplayMemberPath="FriendlyName" MaxWidth="360" HorizontalAlignment="Left"
+                                      Visibility="{Binding LumiaModelPickerVisible, Converter={StaticResource BoolToVis}}"/>
+
+                            <TextBlock Text="Drivers folder" Style="{StaticResource Caption}" Margin="0,14,0,4"/>
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBox Text="{Binding WoaFolder, UpdateSourceTrigger=PropertyChanged}" VerticalContentAlignment="Center"/>
+                                <Button Grid.Column="1" Content="Browse…" Style="{StaticResource SecondaryButton}" Margin="10,0,0,0"
+                                        Command="{Binding BrowseWoaFolderCommand}"/>
+                            </Grid>
+
+                            <!-- Download the drivers like WOA Deployer: GitHub releases (WOA-Project) into LES's own folder. -->
+                            <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                                <Button Content="{Binding DownloadButtonText}" Style="{StaticResource PrimaryButton}"
+                                        Command="{Binding DownloadDriversCommand}"/>
+                                <Button Content="Cancel" Style="{StaticResource SecondaryButton}" Margin="8,0,0,0"
+                                        Command="{Binding CancelDownloadCommand}"
+                                        Visibility="{Binding IsDownloading, Converter={StaticResource BoolToVis}}"/>
+                            </StackPanel>
+                            <TextBlock Text="Downloads the UEFI, BootShim and driver packages for this model from the WOA Project's GitHub releases (the same packages WOA Deployer uses) into LES's own folder. Only packages that changed are downloaded again."
+                                       Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                            <StackPanel Margin="0,8,0,0" Visibility="{Binding IsDownloading, Converter={StaticResource BoolToVis}}">
+                                <ProgressBar Height="10" Minimum="0" Maximum="100" Value="{Binding DownloadPercent, Mode=OneWay}"
+                                             Foreground="{DynamicResource Accent}" Background="{DynamicResource Bg.Window}"/>
+                            </StackPanel>
+                            <TextBlock Text="{Binding DownloadText}" TextWrapping="Wrap" Margin="0,6,0,0" Foreground="{DynamicResource Fg.Secondary}"
+                                       Visibility="{Binding DownloadText, Converter={StaticResource StrToVis}}"/>
+                            <ItemsControl ItemsSource="{Binding DownloadItems}" Margin="0,6,0,0"
+                                          Visibility="{Binding HasDownloadItems, Converter={StaticResource BoolToVis}}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Style="{StaticResource Caption}" TextTrimming="CharacterEllipsis">
+                                            <Run Text="{Binding Name, Mode=OneWay}" FontFamily="{StaticResource MonoFont}"/><Run Text="  "/><Run Text="{Binding StatusText, Mode=OneWay}"/>
+                                        </TextBlock>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <TextBlock Text="{Binding LumiaPackageSummary}" TextWrapping="Wrap" Margin="0,8,0,0" FontWeight="SemiBold">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="Foreground" Value="{DynamicResource State.Warn}"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding LumiaPackageOk}" Value="True">
+                                                <Setter Property="Foreground" Value="{DynamicResource State.Good}"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+                            <TextBlock Text="{Binding LumiaPackageDetail}" Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,4,0,0"
+                                       Visibility="{Binding LumiaPackageDetail, Converter={StaticResource StrToVis}}"/>
+
+                            <CheckBox Content="Install the Developer Menu (lets you get back into mass-storage mode from the phone's boot menu)"
+                                      IsChecked="{Binding InstallDeveloperMenu}" Margin="0,12,0,0"/>
                         </StackPanel>
                     </Border>
 
@@ -149,6 +253,30 @@
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
+
+                            <!-- Live progress: a real percentage bar during a long stage (DISM apply),
+                                 or an indeterminate spinner for stages that can't report a percentage. -->
+                            <Grid Margin="0,12,0,0" Visibility="{Binding IsBusy, Converter={StaticResource BoolToVis}}">
+                                <!-- Determinate -->
+                                <StackPanel Visibility="{Binding ShowDeterminate, Converter={StaticResource BoolToVis}}">
+                                    <Grid Margin="0,0,0,4">
+                                        <TextBlock Text="{Binding ProgressText}" Foreground="{DynamicResource Fg.Secondary}" FontWeight="SemiBold"/>
+                                        <TextBlock HorizontalAlignment="Right" Foreground="{DynamicResource Fg.Secondary}" FontWeight="SemiBold">
+                                            <Run Text="{Binding Progress, Mode=OneWay, StringFormat={}{0:0}}"/><Run Text="%"/>
+                                        </TextBlock>
+                                    </Grid>
+                                    <ProgressBar Height="12" Minimum="0" Maximum="100" Value="{Binding Progress, Mode=OneWay}"
+                                                 Foreground="{DynamicResource Accent}" Background="{DynamicResource Bg.Window}"/>
+                                </StackPanel>
+                                <!-- Indeterminate -->
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center"
+                                            Visibility="{Binding ShowIndeterminate, Converter={StaticResource BoolToVis}}">
+                                    <ProgressBar IsIndeterminate="True" Width="180" Height="6"
+                                                 Foreground="{DynamicResource Accent}" Background="{DynamicResource Bg.Window}"/>
+                                    <TextBlock Text="{Binding Status}" Margin="12,0,0,0" VerticalAlignment="Center"
+                                               Foreground="{DynamicResource Fg.Muted}"/>
+                                </StackPanel>
+                            </Grid>
                         </StackPanel>
                     </Border>
 
@@ -175,7 +303,7 @@
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
-                            <TextBlock Text="diskpart script" Style="{StaticResource Caption}" Margin="0,12,0,4"/>
+                            <TextBlock Text="{Binding PlanScriptCaption}" Style="{StaticResource Caption}" Margin="0,12,0,4"/>
                             <Border Padding="10,8" CornerRadius="6" Background="{DynamicResource Bg.Window}">
                                 <TextBox Text="{Binding PlanScript, Mode=OneWay}" IsReadOnly="True" BorderThickness="0"
                                          Background="Transparent" FontFamily="{StaticResource MonoFont}" FontSize="11.5"
@@ -189,13 +317,20 @@
                     <Border Style="{StaticResource Card}" BorderBrush="{DynamicResource State.Bad}" BorderThickness="1">
                         <StackPanel>
                             <TextBlock Text="5 · Execute deployment" Style="{StaticResource H2}" Margin="0,0,0,6"/>
-                            <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource Fg.Secondary}">
+                            <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource Fg.Secondary}"
+                                       Visibility="{Binding IsLumiaTarget, Converter={StaticResource BoolToVis}}">
+                                <Run Text="This removes Windows 10 Mobile and its data from the phone and installs Windows ARM64 in its place." FontWeight="SemiBold"/>
+                                <Run Text=" Firmware partitions are not touched. It needs Administrator rights, a passed pre-flight, and the exact phrase below; the phone's partition table must still match the one you reviewed. Both copies of the partition table and the phone's boot store are backed up first."/>
+                            </TextBlock>
+                            <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource Fg.Secondary}"
+                                       Visibility="{Binding IsStandardTarget, Converter={StaticResource BoolToVis}}">
                                 <Run Text="This erases the selected disk and writes a fresh Windows ARM64 installation." FontWeight="SemiBold"/>
                                 <Run Text=" It is enabled only after a successful pre-flight, requires Administrator rights, and needs the exact confirmation phrase below. Each destructive step is validated; success is reported only if partitions and boot files are verified on the device."/>
                             </TextBlock>
 
                             <CheckBox Content="I confirm the selected disk is the correct device (acknowledge any target warnings)"
-                                      IsChecked="{Binding AcknowledgeWarnings}" Margin="0,12,0,0"/>
+                                      IsChecked="{Binding AcknowledgeWarnings}" Margin="0,12,0,0"
+                                      Visibility="{Binding IsStandardTarget, Converter={StaticResource BoolToVis}}"/>
 
                             <TextBlock Margin="0,12,0,4" Style="{StaticResource Caption}">
                                 <Run Text="Type to confirm: "/>
@@ -207,7 +342,7 @@
                                     <ColumnDefinition Width="Auto"/>
                                 </Grid.ColumnDefinitions>
                                 <TextBox Text="{Binding ConfirmationToken, UpdateSourceTrigger=PropertyChanged}" VerticalContentAlignment="Center"/>
-                                <Button Grid.Column="1" Content="Erase &amp; deploy" Style="{StaticResource PrimaryButton}"
+                                <Button Grid.Column="1" Content="{Binding DeployButtonText}" Style="{StaticResource PrimaryButton}"
                                         Margin="10,0,0,0" Command="{Binding DeployCommand}"/>
                             </Grid>
 
@@ -220,6 +355,22 @@
                                     <Run Text="Disabled: " FontWeight="SemiBold" Foreground="{DynamicResource State.Warn}"/>
                                     <Run Text="{Binding DeployBlockReason, Mode=OneWay}"/>
                                 </TextBlock>
+                            </StackPanel>
+
+                            <!-- Lumia: finish a deployment that stopped after repartitioning -->
+                            <StackPanel Margin="0,16,0,0" Visibility="{Binding IsLumiaTarget, Converter={StaticResource BoolToVis}}">
+                                <Separator Margin="0,0,0,12"/>
+                                <TextBlock Text="Continue an interrupted deployment" FontWeight="SemiBold"/>
+                                <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource Fg.Secondary}" Margin="0,4,0,0">
+                                    <Run Text="If a deployment stopped after the Windows image was applied (for example at &quot;Install drivers&quot;), this finishes it without touching the partition table or re-applying the image: it adds the boot files if SYSTEM lacks them, installs the drivers, points the phone's boot menu at BootShim and removes the temporary drive letters. Type "/>
+                                    <Run Text="{Binding ContinueToken, Mode=OneWay}" FontWeight="SemiBold" Foreground="{DynamicResource State.Bad}"/>
+                                    <Run Text=" in the box above, then press Continue deployment."/>
+                                </TextBlock>
+                                <Button Content="Continue deployment" Style="{StaticResource PrimaryButton}" HorizontalAlignment="Left"
+                                        Margin="0,10,0,0" Command="{Binding ContinueCommand}"/>
+                                <TextBlock Margin="0,6,0,0" TextWrapping="Wrap" Foreground="{DynamicResource Fg.Secondary}"
+                                           Text="{Binding ContinueBlockReason}"
+                                           Visibility="{Binding ContinueBlockReason, Converter={StaticResource StrToVis}}"/>
                             </StackPanel>
                         </StackPanel>
                     </Border>

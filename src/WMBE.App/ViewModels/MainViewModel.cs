@@ -8,33 +8,64 @@ using Wmbe.Core.Logging;
 
 namespace Wmbe.App.ViewModels;
 
+/// <summary>A collapsible section of the sidebar menu.</summary>
+public sealed class NavGroup : ObservableObject
+{
+    public NavGroup(string name, string glyph, IEnumerable<PageViewModel> pages)
+    {
+        Name = name;
+        Glyph = glyph;
+        Pages = new ObservableCollection<PageViewModel>(pages);
+        ToggleCommand = new RelayCommand(() => IsExpanded = !IsExpanded);
+        _isExpanded = !HasHeader;
+    }
+
+    public string Name { get; }
+    public string Glyph { get; }
+    public bool HasHeader => Name.Length > 0;
+    public ObservableCollection<PageViewModel> Pages { get; }
+    public RelayCommand ToggleCommand { get; }
+
+    private bool _isExpanded;
+    public bool IsExpanded { get => _isExpanded; set => SetProperty(ref _isExpanded, value || !HasHeader); }
+}
+
 public sealed class MainViewModel : ObservableObject
 {
     private const int MaxLogRows = 500;
 
-    // Sidebar group headings (functional areas), in display order.
-    private const string GHome = "Home";
-    private const string GDevices = "Device Management";
-    private const string GDeploy = "Windows ARM Deployment";
+    // Sidebar sections, in display order. Phone / Unlock / Platform / Recovery mirror WPinternals' menu.
+    private const string GHome = "";
+    private const string GPhone = "Phone";
+    private const string GUnlock = "Unlock";
+    private const string GPlatform = "Platform";
+    private const string GRecovery = "Recovery";
+    private const string GWoa = "Windows on ARM";
     private const string GImage = "Windows Image Engineering";
-    private const string GDrivers = "Driver Management";
     private const string GReverse = "Reverse Engineering";
-    private const string GDiag = "Diagnostics & Recovery";
     private const string GSettings = "Workspace & Settings";
+
+    private static readonly (string Name, string Glyph)[] GroupOrder =
+    {
+        (GHome, ""), (GPhone, ""), (GUnlock, ""), (GPlatform, ""), (GRecovery, ""),
+        (GWoa, ""), (GImage, ""), (GReverse, ""), (GSettings, ""),
+    };
 
     public MainViewModel(AppServices services)
     {
         S = services;
 
         Pages = BuildPages(services);
+        NavGroups = new ObservableCollection<NavGroup>(GroupOrder
+            .Select(g => new NavGroup(g.Name, g.Glyph, Pages.Where(p => p.Group == g.Name)))
+            .Where(g => g.Pages.Count > 0));
         _selectedPage = Pages[0]; // Landing page
-
-        // Grouped view for the sidebar (groups appear in insertion order).
-        PagesView = CollectionViewSource.GetDefaultView(Pages);
-        PagesView.GroupDescriptions.Add(new PropertyGroupDescription(nameof(PageViewModel.Group)));
+        _selectedPage.IsCurrent = true;
 
         RestartElevatedCommand = new RelayCommand(RestartElevated, () => !S.IsElevated);
         ToggleLogCommand = new RelayCommand(() => IsLogVisible = !IsLogVisible);
+        NavigateCommand = new RelayCommand(p => { if (p is PageViewModel page) SelectedPage = page; });
+        OpenPhoneCommand = new RelayCommand(() => S.NavigateToKey?.Invoke("devices"));
 
         // Navigate by type (e.g. Dashboard's "Manage Workspace" button, Settings → Workspace).
         S.NavigateTo = type =>
@@ -63,8 +94,11 @@ public sealed class MainViewModel : ObservableObject
 
     public AppServices S { get; }
     public ObservableCollection<PageViewModel> Pages { get; }
-    public ICollectionView PagesView { get; }
+    public ObservableCollection<NavGroup> NavGroups { get; }
     public ObservableCollection<LogEntry> LogEntries { get; } = new();
+
+    /// <summary>The connected phone, shown at the top of the sidebar.</summary>
+    public Services.PhoneMonitor Phone => S.Phone;
 
     private PageViewModel _selectedPage;
     public PageViewModel SelectedPage
@@ -72,10 +106,18 @@ public sealed class MainViewModel : ObservableObject
         get => _selectedPage;
         set
         {
-            if (SetProperty(ref _selectedPage, value) && value is not null)
-                _ = value.EnsureInitializedAsync();
+            var old = _selectedPage;
+            if (!SetProperty(ref _selectedPage, value) || value is null) return;
+            if (old is not null) old.IsCurrent = false;
+            value.IsCurrent = true;
+            var group = NavGroups.FirstOrDefault(g => g.Pages.Contains(value));
+            if (group is not null) group.IsExpanded = true;
+            _ = value.EnsureInitializedAsync();
         }
     }
+
+    public RelayCommand NavigateCommand { get; }
+    public RelayCommand OpenPhoneCommand { get; }
 
     public bool IsElevated => S.IsElevated;
     public string ElevationText => S.IsElevated ? "Administrator" : "Standard user";
@@ -99,57 +141,54 @@ public sealed class MainViewModel : ObservableObject
     /// Existing WMBE pages are preserved under "Windows Image Engineering"; the five new
     /// top-level areas are hub pages until their modules are built out in later phases.
     /// </summary>
-    private ObservableCollection<PageViewModel> BuildPages(AppServices s)
+    private static ObservableCollection<PageViewModel> BuildPages(AppServices s)
     {
-        // --- Existing pages (keep behaviour; assign group + nav key) ---
-        var landing = new LandingViewModel(s);
+        var pages = new ObservableCollection<PageViewModel>();
 
-        var dashboard = new DashboardViewModel(s) { Group = GHome, NavKey = "dashboard" };
-        var lumiaProfile = new LumiaProfileViewModel(s) { Group = GDevices, NavKey = "lumiaProfile" };
-
-        var imageManager = new ImageManagerViewModel(s) { Group = GImage, NavKey = "imageEngineering" };
-        var componentAnalyzer = new ComponentAnalyzerViewModel(s) { Group = GImage, NavKey = "components" };
-        var serviceAnalyzer = new ServiceAnalyzerViewModel(s) { Group = GImage, NavKey = "services" };
-        var processMonitor = new ProcessMonitorViewModel(s) { Group = GImage, NavKey = "processes" };
-        var driverAnalyzer = new DriverAnalyzerViewModel(s) { Group = GImage, NavKey = "driverAnalyzer" };
-        var registryAnalyzer = new RegistryAnalyzerViewModel(s) { Group = GImage, NavKey = "registry" };
-        var optimization = new OptimizationViewModel(s) { Group = GImage, NavKey = "optimization" };
-        var imageBuilder = new ImageBuilderViewModel(s) { Group = GImage, NavKey = "imageBuilder" };
-        var buildHistory = new BuildHistoryViewModel(s) { Group = GImage, NavKey = "buildHistory" };
-
-        var workspace = new WorkspaceViewModel(s) { Group = GSettings, NavKey = "workspace" };
-        var settings = new SettingsViewModel(s) { Group = GSettings, NavKey = "settings" };
-
-        // --- New top-level functional areas ---
-        var deviceManagement = new DeviceManagementViewModel(s);
-
-        var deployment = new DeploymentViewModel(s);
-
-        var partitionManager = new PartitionManagerViewModel(s);
-
-        var firmwareInspection = new FirmwareInspectionViewModel(s);
-
-        var driverManagement = new DriverManagementViewModel(s);
-
-        var reLab = new ReverseEngineeringViewModel(s);
-
-        var diagnostics = new DiagnosticsViewModel(s);
-
-        // Assemble in group/display order (CollectionViewSource groups contiguous items).
-        return new ObservableCollection<PageViewModel>
+        // Every page's menu section, key and label are set here, in display order.
+        void Add(PageViewModel page, string group, string navKey, string? label = null)
         {
-            landing, dashboard,
-            deviceManagement, lumiaProfile,
-            deployment,
-            partitionManager,
-            firmwareInspection,
-            imageManager, componentAnalyzer, serviceAnalyzer, processMonitor,
-            driverAnalyzer, registryAnalyzer, optimization, imageBuilder, buildHistory,
-            driverManagement,
-            reLab,
-            diagnostics,
-            workspace, settings,
-        };
+            page.Group = group;
+            page.NavKey = navKey;
+            if (label is not null) page.NavTitle = label;
+            pages.Add(page);
+        }
+
+        Add(new LandingViewModel(s), GHome, "home", "Home");
+        Add(new DashboardViewModel(s), GHome, "dashboard");
+
+        Add(new DeviceManagementViewModel(s), GPhone, "devices", "Phone Info");
+        Add(new LumiaProfileViewModel(s), GPhone, "lumiaProfile", "Lumia Profile");
+
+        Add(new BootloaderUnlockViewModel(s), GUnlock, "bootloaderUnlock", "Unlock Bootloader");
+        Add(new RootAccessViewModel(s), GUnlock, "rootAccess", "Root Access");
+
+        Add(new FlashFirmwareViewModel(s), GPlatform, "flashFirmware", "Flash Firmware");
+        Add(new BackupRestoreViewModel(s), GPlatform, "backupRestore", "Backup & Restore");
+        Add(new PartitionManagerViewModel(s), GPlatform, "partitions", "Partitions");
+
+        Add(new RecoveryCenterViewModel(s), GRecovery, "recovery", "Recover a Bricked Phone");
+        Add(new DiagnosticsViewModel(s), GRecovery, "diagnostics", "Deployment Diagnostics");
+
+        Add(new DeploymentViewModel(s), GWoa, "deployment", "Deploy Windows");
+        Add(new DriverManagementViewModel(s), GWoa, "drivers", "Drivers");
+
+        Add(new ImageManagerViewModel(s), GImage, "imageEngineering");
+        Add(new ComponentAnalyzerViewModel(s), GImage, "components");
+        Add(new ServiceAnalyzerViewModel(s), GImage, "services");
+        Add(new ProcessMonitorViewModel(s), GImage, "processes");
+        Add(new DriverAnalyzerViewModel(s), GImage, "driverAnalyzer");
+        Add(new RegistryAnalyzerViewModel(s), GImage, "registry");
+        Add(new OptimizationViewModel(s), GImage, "optimization");
+        Add(new ImageBuilderViewModel(s), GImage, "imageBuilder");
+        Add(new BuildHistoryViewModel(s), GImage, "buildHistory");
+
+        Add(new ReverseEngineeringViewModel(s), GReverse, "relab");
+
+        Add(new WorkspaceViewModel(s), GSettings, "workspace");
+        Add(new SettingsViewModel(s), GSettings, "settings");
+
+        return pages;
     }
 
     private void OnLogEntry(object? sender, LogEntry e)

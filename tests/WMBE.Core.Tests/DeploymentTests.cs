@@ -77,7 +77,7 @@ public class DeploymentTests
         => Assert.Equal(DiskSafety.TooSmall, DiskSafetyClassifier.Classify(Disk(4 * Gb), out _));
 
     [Fact]
-    public void Normal_usb_phone_is_eligible()
+    public void Generic_usb_disk_of_plausible_size_is_eligible()
         => Assert.Equal(DiskSafety.EligibleTarget, DiskSafetyClassifier.Classify(Disk(29 * Gb), out _));
 
     [Fact]

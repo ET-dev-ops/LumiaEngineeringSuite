@@ -1,4 +1,6 @@
+using System.Globalization;
 using System.Text;
+using System.Text.RegularExpressions;
 using Wmbe.Core.Infrastructure;
 using Wmbe.Core.Logging;
 using Wmbe.Core.Models;
@@ -15,7 +17,10 @@ namespace Wmbe.Core.Engines;
 ///  • <see cref="DeploymentMode.Preflight"/> is non-destructive (enumerate, classify, validate, plan).
 ///  • <see cref="DeploymentMode.Execute"/> requires admin rights, a target that is not the host
 ///    system/boot disk, and a confirmation token the caller must obtain from the user after showing
-///    the full layout. It never writes to a disk the classifier blocked.
+///    the full layout. It never writes to a disk the classifier did not mark deployable.
+///  • A phone's own internal storage (e.g. a Lumia eMMC in mass-storage mode) is never a target: the
+///    whole-disk <c>clean</c> would erase its bootloaders and brick it. Execute re-verifies the target
+///    (same device, readable, no phone firmware layout) immediately before diskpart runs.
 ///  • Original images are read-only inputs; nothing here modifies the source image or driver files.
 /// </summary>
 public sealed class DeploymentEngine
@@ -24,9 +29,11 @@ public sealed class DeploymentEngine
     private readonly PowerShellRunner _ps;
     private readonly ImageEngine _image;
     private readonly IActivityLog _log;
+    private readonly WindowsBootWriter _boot;
 
     public DeploymentEngine(ProcessRunner proc, PowerShellRunner ps, ImageEngine image, IActivityLog log)
     {
+        _boot = new WindowsBootWriter(proc, log);
         _proc = proc;
         _ps = ps;
         _image = image;
@@ -74,10 +81,24 @@ public sealed class DeploymentEngine
             PartitionStyle = d.PartitionStyle
         }).ToList();
 
-        foreach (var d in disks) DiskSafetyClassifier.Annotate(d);
-        _log.Info("Deploy", $"{disks.Count} disk(s); eligible targets: {disks.Count(x => x.Safety is DiskSafety.EligibleTarget or DiskSafety.EligibleWithWarning)}.");
+        foreach (var d in disks)
+        {
+            // Read-only GPT probe so a phone's internal storage is recognised by its firmware layout,
+            // not only by its name. Needs admin; without it the probe is skipped and the name check
+            // still applies (and Execute re-probes, elevated, before erasing anything).
+            if (!d.IsBoot && !d.IsSystem)
+                DiskSafetyClassifier.ApplyProbe(d, await ProbeAsync(d.Number, ct).ConfigureAwait(false));
+            DiskSafetyClassifier.Annotate(d);
+        }
+        var phones = disks.Where(x => x.Safety == DiskSafety.PhoneInternalStorage).ToList();
+        foreach (var p in phones)
+            _log.Warn("Deploy", $"Disk {p.Number} ({p.FriendlyName}) is a phone's internal storage — excluded from deployment.");
+        _log.Info("Deploy", $"{disks.Count} disk(s); eligible targets: {disks.Count(x => x.IsDeployable)}.");
         return disks;
     }
+
+    private static Task<DiskProbeResult> ProbeAsync(int diskNumber, CancellationToken ct) =>
+        Task.Run(() => PhysicalDiskReader.Probe(diskNumber), ct);
 
     // ----------------------------------------------------------------------------------
     // Image validation (read-only)
@@ -187,8 +208,9 @@ public sealed class DeploymentEngine
             var disks = await EnumerateDisksAsync(ct).ConfigureAwait(false);
             var disk = disks.FirstOrDefault(d => d.Number == config.TargetDiskNumber);
             if (disk is null) return Fail(s2, $"No disk with number {config.TargetDiskNumber} is connected.");
-            if (disk.Safety == DiskSafety.Blocked) return Fail(s2, disk.SafetyReason);
-            if (disk.Safety == DiskSafety.TooSmall) return Fail(s2, disk.SafetyReason);
+            // Allow-list: only the two deployable classifications pass (Blocked, TooSmall,
+            // PhoneInternalStorage and any future refusal all stop here).
+            if (!disk.IsDeployable) return Fail(s2, disk.SafetyReason);
             if (disk.Safety == DiskSafety.EligibleWithWarning && !config.AcknowledgeWarnings)
                 return Fail(s2, "Target needs explicit acknowledgement: " + disk.SafetyReason);
             if (disk.Safety == DiskSafety.EligibleWithWarning) result.Warnings.Add(disk.SafetyReason);
@@ -220,7 +242,18 @@ public sealed class DeploymentEngine
             var required = RequiredConfirmationToken(disk);
             if (!string.Equals(config.ConfirmationToken?.Trim(), required, StringComparison.Ordinal))
                 return Fail(sg, $"Confirmation token mismatch — expected \"{required}\". Aborted; nothing was written.");
-            End(sg, DeploymentStageStatus.Ok, "Authorized by the user. This is the point of no return — the disk will be erased.");
+            End(sg, DeploymentStageStatus.Ok, "Authorized by the user.");
+
+            // --- Final re-verification, immediately before the erase (fail closed) ---
+            // Fresh enumeration + elevated raw probe: the disk must still be the confirmed device, be
+            // readable, and not carry a phone firmware layout. Nothing has been written yet.
+            var sv = Begin("Re-verify target");
+            var fresh = await EnumerateDisksAsync(ct).ConfigureAwait(false);
+            var current = fresh.FirstOrDefault(d => d.Number == disk.Number);
+            var probe = await ProbeAsync(disk.Number, ct).ConfigureAwait(false);
+            if (!DiskSafetyClassifier.VerifyWipeTarget(disk, current, probe, out var verifyReason))
+                return Fail(sv, verifyReason);
+            End(sv, DeploymentStageStatus.Ok, verifyReason + " This is the point of no return — the disk will be erased.");
 
             // --- Stage 4: partition (DESTRUCTIVE) ---
             var s4 = Begin("Partition disk");
@@ -240,33 +273,38 @@ public sealed class DeploymentEngine
             result.PartitionsValidated = true;
             End(s5, DeploymentStageStatus.Ok, pv.Detail, evidence: pv.Evidence);
 
-            // --- Stage 6: apply ARM64 image (DESTRUCTIVE) ---
+            // --- Stage 6: apply ARM64 image (DESTRUCTIVE) — reports live % from DISM ---
             var s6 = Begin("Apply Windows image");
-            var ap = await ApplyImageAsync(config, ct).ConfigureAwait(false);
+            s6.Percent = 0;
+            progress?.Report(s6);
+            int lastPct = -1;
+            var ap = await ApplyImageAsync(config, pct =>
+            {
+                if (pct == lastPct) return;        // only push on a real change — don't flood the UI thread
+                lastPct = pct;
+                s6.Percent = pct;
+                s6.Detail = $"Applying ARM64 image to W:\\ … {pct}%";
+                progress?.Report(s6);
+            }, ct).ConfigureAwait(false);
+            s6.Percent = null;
             if (!ap.Success)
                 return Fail(s6, "DISM failed to apply the image.", ap.ExitCode, Tail(ap.StandardOutput, ap.StandardError));
             End(s6, DeploymentStageStatus.Ok, "ARM64 image applied to the Windows partition (W:).", ap.ExitCode);
 
             // --- Stage 7: boot configuration (the fixed stage) ---
+            // bcdboot first; if it fails (exit 193 on an x64 host for an ARM64 image) or leaves the ESP
+            // incomplete, the boot store is written by hand. Success is decided by the files on the ESP.
             var s7 = Begin("Write boot configuration");
-            var boot = await ConfigureBootAsync(ct).ConfigureAwait(false);
-            // Non-zero bcdboot is recorded but not yet fatal — the ESP validation below is authoritative.
-            if (boot.Result != BootConfigResult.Ok)
-                _log.Warn("Deploy", $"bcdboot: {BootConfigAnalyzer.Explain(boot.Result)} (exit {boot.ExitCode}).");
-
-            // --- Stage 8: VALIDATE boot files — success is defined here, not by bcdboot's exit code ---
-            var espFiles = await ListEspFilesAsync(ct).ConfigureAwait(false);
-            var (espOk, missing) = BootConfigAnalyzer.ValidateEsp(espFiles);
-            if (!espOk)
-            {
-                var detail = BootConfigAnalyzer.Explain(
-                    boot.Result == BootConfigResult.Ok ? BootConfigResult.MissingBootFiles : boot.Result);
-                return Fail(s7, detail, boot.ExitCode,
-                    "Missing on ESP: " + string.Join("; ", missing)
-                    + (string.IsNullOrWhiteSpace(boot.Output) ? "" : "\nbcdboot: " + Tail(boot.Output, "")));
-            }
+            var boot = await _boot.WriteAsync("W:", "S:", ct).ConfigureAwait(false);
+            if (!boot.Ok)
+                return Fail(s7, BootConfigAnalyzer.Explain(
+                        boot.BcdbootResult == BootConfigResult.Ok ? BootConfigResult.MissingBootFiles : boot.BcdbootResult)
+                    + " Writing the boot store by hand also failed.", boot.BcdbootExitCode,
+                    "Missing on ESP: " + string.Join("; ", boot.Missing) + Environment.NewLine + Tail(boot.Log, ""));
             result.BootFilesValidated = true;
-            End(s7, DeploymentStageStatus.Ok, "BCD store and boot manager verified on the ESP.", boot.ExitCode);
+            End(s7, DeploymentStageStatus.Ok, boot.UsedManualStore
+                ? $"bcdboot failed (exit {boot.BcdbootExitCode}); BCD store and boot manager written by hand and verified on the ESP."
+                : "BCD store and boot manager verified on the ESP.", boot.BcdbootExitCode);
 
             // --- Final verdict: only success when BOTH gates passed ---
             result.Outcome = DeploymentOutcome.Succeeded;
@@ -406,7 +444,7 @@ public sealed class DeploymentEngine
     private sealed class VolumeDto { public string? DriveLetter { get; set; } public string? FileSystem { get; set; } }
     private sealed class PartDto { public int PartitionNumber { get; set; } public string? DriveLetter { get; set; } public string? GptType { get; set; } public long Size { get; set; } }
 
-    private Task<ProcessResult> ApplyImageAsync(DeploymentConfig config, CancellationToken ct)
+    private Task<ProcessResult> ApplyImageAsync(DeploymentConfig config, Action<int>? onPercent, CancellationToken ct)
     {
         _log.Info("Deploy", $"Applying image index {config.ImageIndex} to W:\\ …");
         var args = new List<string>
@@ -417,66 +455,26 @@ public sealed class DeploymentEngine
             "/ApplyDir:W:\\"
         };
         if (config.Compact) args.Add("/Compact");
-        return _proc.RunAsync("dism.exe", args, timeout: TimeSpan.FromMinutes(60), cancellationToken: ct);
+        return _proc.RunWithProgressAsync("dism.exe", args, segment =>
+        {
+            if (ParsePercent(segment) is int pct) onPercent?.Invoke(pct);
+        }, timeout: TimeSpan.FromMinutes(60), cancellationToken: ct);
     }
 
-    private sealed record BootResult(BootConfigResult Result, int ExitCode, string Output);
+    // DISM, bcdboot and the driver tools all print a redrawing "NN.N%" progress token. Pull the last
+    // percentage out of a freshly-read output segment; returns null when the segment has no percentage.
+    private static readonly Regex PercentRx = new(@"(\d{1,3}(?:[.,]\d+)?)\s*%", RegexOptions.Compiled);
 
-    /// <summary>
-    /// Writes the UEFI boot configuration to the ESP. Primary path is bcdboot from the applied image.
-    /// If bcdboot fails with 193 (architecture mismatch), it attempts to stage the ARM64 boot manager
-    /// directly from the applied image and re-run bcdboot. The ESP validation in the pipeline is the
-    /// final arbiter of success.
-    /// </summary>
-    private async Task<BootResult> ConfigureBootAsync(CancellationToken ct)
+    /// <summary>Extracts the latest completion percentage (0–100) from a tool-output segment, if any.</summary>
+    public static int? ParsePercent(string segment)
     {
-        _log.Info("Deploy", "Writing boot configuration (bcdboot)…");
-        var first = await _proc.RunAsync("bcdboot.exe",
-            new[] { "W:\\Windows", "/s", "S:", "/f", "UEFI" },
-            timeout: TimeSpan.FromMinutes(5), cancellationToken: ct).ConfigureAwait(false);
-
-        var r = BootConfigAnalyzer.InterpretExitCode(first.ExitCode);
-        if (r == BootConfigResult.Ok)
-            return new BootResult(r, first.ExitCode, first.StandardOutput);
-
-        // 193 / other: attempt an ARM64-matched boot-file staging from the applied image, then retry.
-        _log.Warn("Deploy", $"bcdboot exit {first.ExitCode}; attempting ARM64 boot-file staging fallback…");
-        var fallbackLog = new StringBuilder(first.StandardOutput);
-        try
-        {
-            var stage = await _ps.RunRawAsync(
-                "New-Item -ItemType Directory -Force 'S:\\EFI\\Boot' | Out-Null; " +
-                "if (Test-Path 'W:\\Windows\\Boot\\EFI\\bootmgfw.efi') { " +
-                "Copy-Item 'W:\\Windows\\Boot\\EFI\\bootmgfw.efi' 'S:\\EFI\\Boot\\bootaa64.efi' -Force }",
-                timeout: TimeSpan.FromMinutes(2), ct: ct).ConfigureAwait(false);
-            fallbackLog.AppendLine(stage.StandardOutput);
-
-            var retry = await _proc.RunAsync("bcdboot.exe",
-                new[] { "W:\\Windows", "/s", "S:", "/f", "UEFI" },
-                timeout: TimeSpan.FromMinutes(5), cancellationToken: ct).ConfigureAwait(false);
-            fallbackLog.AppendLine(retry.StandardOutput);
-            var r2 = BootConfigAnalyzer.InterpretExitCode(retry.ExitCode);
-            return new BootResult(r2, retry.ExitCode, fallbackLog.ToString());
-        }
-        catch (Exception ex)
-        {
-            fallbackLog.AppendLine("Fallback staging error: " + ex.Message);
-            return new BootResult(r, first.ExitCode, fallbackLog.ToString());
-        }
-    }
-
-    /// <summary>Lists files on the ESP (S:) relative to its root, for boot-file validation.</summary>
-    private async Task<List<string>> ListEspFilesAsync(CancellationToken ct)
-    {
-        try
-        {
-            var files = await _ps.QueryListAsync<string>(
-                "Get-ChildItem -Path 'S:\\' -Recurse -File -Force -ErrorAction SilentlyContinue | " +
-                "ForEach-Object { $_.FullName.Substring(3) }",
-                depth: 1, timeout: TimeSpan.FromMinutes(1), ct: ct).ConfigureAwait(false);
-            return files;
-        }
-        catch { return new List<string>(); }
+        if (string.IsNullOrEmpty(segment)) return null;
+        var matches = PercentRx.Matches(segment);
+        if (matches.Count == 0) return null;
+        var raw = matches[^1].Groups[1].Value.Replace(',', '.');
+        return double.TryParse(raw, NumberStyles.Float, CultureInfo.InvariantCulture, out var v)
+            ? (int)Math.Clamp(Math.Round(v, MidpointRounding.AwayFromZero), 0, 100)
+            : null;
     }
 
     private static string Tail(string stdout, string stderr, int max = 600)

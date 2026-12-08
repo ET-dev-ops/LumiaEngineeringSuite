@@ -39,6 +39,9 @@ coverage*.info
 *.swp
 *~
 
+# Local .NET tool install (ilspycmd decompiler, etc. - not project source)
+.tools/
+
 # ---- OS cruft ----
 Thumbs.db
 ehthumbs.db
@@ -68,3 +71,6 @@ install.json
 .env.*
 secrets.json
 appsettings.*.local.json
+
+# Real tool logs used as test fixtures
+!tests/WMBE.Core.Tests/Fixtures/**/*.log

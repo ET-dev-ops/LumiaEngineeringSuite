@@ -32,23 +32,31 @@ public sealed class DeviceDetectionEngine
     }
 
     /// <summary>Enumerates PnP devices and returns only those relevant to Lumia engineering.</summary>
-    public async Task<DeviceDetectionResult> DetectAsync(CancellationToken ct = default)
+    public async Task<DeviceDetectionResult> DetectAsync(CancellationToken ct = default, bool quiet = false)
     {
         var result = new DeviceDetectionResult();
-        _log.Info("Devices", "Enumerating PnP devices…");
+        if (!quiet) _log.Info("Devices", "Enumerating PnP devices…");
 
-        List<PnpDto> dtos;
-        try
+        // Fast path: SetupAPI (tens of ms). Fallback: CIM through PowerShell (seconds).
+        List<PnpDto>? dtos = null;
+        var native = await Task.Run(Devices.PnpEnumerator.EnumeratePresent, ct).ConfigureAwait(false);
+        if (native is not null)
+            dtos = native.Select(e => new PnpDto { Name = e.Name, DeviceID = e.InstanceId, Status = "OK" }).ToList();
+
+        if (dtos is null)
         {
-            dtos = await _ps.QueryListAsync<PnpDto>(
-                "Get-CimInstance Win32_PnPEntity | Select-Object Name,DeviceID,Manufacturer,Status",
-                depth: 2, timeout: TimeSpan.FromMinutes(2), ct: ct).ConfigureAwait(false);
-        }
-        catch (Exception ex)
-        {
-            result.Warnings.Add("Device enumeration failed: " + ex.Message);
-            _log.Error("Devices", ex.Message);
-            return result;
+            try
+            {
+                dtos = await _ps.QueryListAsync<PnpDto>(
+                    "Get-CimInstance Win32_PnPEntity | Select-Object Name,DeviceID,Manufacturer,Status",
+                    depth: 2, timeout: TimeSpan.FromMinutes(2), ct: ct).ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                result.Warnings.Add("Device enumeration failed: " + ex.Message);
+                _log.Error("Devices", ex.Message);
+                return result;
+            }
         }
 
         foreach (var d in dtos)
@@ -72,7 +80,7 @@ public sealed class DeviceDetectionEngine
         }
 
         result.Guidance = BuildGuidance(result);
-        _log.Info("Devices", $"{result.DeviceCount} Lumia-related device(s); EDL={result.AnyEdl}; flash={result.AnyFlash}.");
+        if (!quiet) _log.Info("Devices", $"{result.DeviceCount} Lumia-related device(s); EDL={result.AnyEdl}; flash={result.AnyFlash}.");
         return result;
     }
 
@@ -131,6 +139,7 @@ public sealed class DeviceDetectionEngine
 
         if (n.Contains("lumia") || n.Contains("windows phone")) return true;
         if (n.Contains("qdloader") || id.Contains("VID_05C6")) return true;      // Qualcomm EDL
+        if (id.Contains("VID_045E&PID_0A02") || id.Contains("VID_045E&PID_0A00")) return true; // Lumia flash / normal
         if (id.Contains("VID_0421")) return true;                                 // Nokia
         if (n.Contains("msft phone") || n.Contains("mtp") && n.Contains("phone")) return true;
         return false;
@@ -152,6 +161,11 @@ public sealed class DeviceDetectionEngine
         // Mass-storage mode (deployment working surface).
         if (n.Contains("mmc stor") || n.Contains("mass storage") || id.StartsWith("USBSTOR"))
             return LumiaConnectionMode.MassStorage;
+
+        // Lumia USB product IDs are more reliable than names: 0A02 = UEFI flash mode ("Lumia BootMgr"),
+        // 0A00 = booted Windows 10 Mobile (MTP). Verified on a Lumia 950 on 2026-12-07.
+        if (id.Contains("VID_045E&PID_0A02")) return LumiaConnectionMode.Flash;
+        if (id.Contains("VID_045E&PID_0A00")) return LumiaConnectionMode.Normal;
 
         // UEFI flash mode.
         if (n.Contains("uefi") || n.Contains("flash") || n.Contains("bootmgr"))

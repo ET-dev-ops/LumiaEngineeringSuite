@@ -36,6 +36,7 @@ public partial class App : Application
             var main = new MainViewModel(Services);
             var window = new MainWindow { DataContext = main };
             window.Show();
+            Services.Phone.Attach(window);
             _ = main.InitializeAsync();
         }
         catch (Exception ex)
@@ -72,7 +73,11 @@ public partial class App : Application
             ("ReverseEngineeringView",() => new Views.ReverseEngineeringView()),
             ("DeploymentView",        () => new Views.DeploymentView()),
             ("PartitionManagerView",  () => new Views.PartitionManagerView()),
-            ("FirmwareInspectionView",() => new Views.FirmwareInspectionView()),
+            ("BootloaderUnlockView",  () => new Views.BootloaderUnlockView()),
+            ("RootAccessView",        () => new Views.RootAccessView()),
+            ("FlashFirmwareView",     () => new Views.FlashFirmwareView()),
+            ("BackupRestoreView",     () => new Views.BackupRestoreView()),
+            ("RecoveryCenterView",    () => new Views.RecoveryCenterView()),
             ("DashboardView",         () => new Views.DashboardView()),
             ("ImageManagerView",      () => new Views.ImageManagerView()),
             ("ComponentAnalyzerView", () => new Views.ComponentAnalyzerView()),
@@ -95,7 +100,36 @@ public partial class App : Application
             try { _ = v.Make(); sb.AppendLine($"OK    {v.Name}"); }
             catch (Exception ex) { fail++; sb.AppendLine($"FAIL  {v.Name}: {ex.GetType().Name}: {ex.Message}"); }
         }
-        sb.AppendLine($"---- {views.Length - fail}/{views.Length} views OK, {fail} failed ----");
+        // The shell: sidebar sections, phone badge and page host, laid out off-screen with real view-models.
+        try
+        {
+            var services = new AppServices();
+            var window = new MainWindow
+            {
+                DataContext = new MainViewModel(services),
+                WindowStartupLocation = WindowStartupLocation.Manual,
+                Left = -20000, Top = -20000, ShowActivated = false, ShowInTaskbar = false
+            };
+            window.Width = 1320; window.Height = 860;
+            window.Show();
+            window.UpdateLayout();
+            if (window.Content is FrameworkElement root)
+            {
+                // Picture of the shell for review (%TEMP%\wmbe-shell.png).
+                var bmp = new System.Windows.Media.Imaging.RenderTargetBitmap(
+                    (int)root.ActualWidth, (int)root.ActualHeight, 96, 96, System.Windows.Media.PixelFormats.Pbgra32);
+                bmp.Render(root);
+                var png = new System.Windows.Media.Imaging.PngBitmapEncoder();
+                png.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(bmp));
+                using var fs = File.Create(Path.Combine(Path.GetTempPath(), "wmbe-shell.png"));
+                png.Save(fs);
+            }
+            window.Close();
+            sb.AppendLine("OK    MainWindow (sidebar + phone badge)");
+        }
+        catch (Exception ex) { fail++; sb.AppendLine($"FAIL  MainWindow: {ex.GetType().Name}: {ex.Message}"); }
+
+        sb.AppendLine($"---- {views.Length + 1 - fail}/{views.Length + 1} views OK, {fail} failed ----");
 
         var outFile = Path.Combine(Path.GetTempPath(), "wmbe-selfcheck.txt");
         try { File.WriteAllText(outFile, sb.ToString()); } catch { }

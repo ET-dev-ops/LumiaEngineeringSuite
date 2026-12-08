@@ -1,0 +1,364 @@
+[16:31:13.556] D_MSG : THOR2 1.8.2.18
+[16:31:13.556] D_MSG : Built for Windows @ 13:36:46 Jun 16 2015
+[16:31:13.556] D_MSG : Thor2 is running on Windows of version 6.2
+[16:31:13.556] D_MSG : C:\Program Files (x86)\Microsoft Care Suite\Windows Device Recovery Tool\thor2.exe -mode emergency -hexfile H:\RM-1104\MPRG8992_fh.ede -edfile H:\RM-1104\RM1104_fh.edp -ffufile H:\RM-1104\RM1104_1078.0017.10586.13053.15482.02FAFD_retail_prod_signed.ffu -skipffuflash -logfile C:\LES\Backups\Recovery\thor2-emergency.log 
+[16:31:13.556] D_MSG : Process started Mon Dec 07 16:31:13 2026
+[16:31:13.922] D_MSG : Debugging enabled for  emergency 
+
+[16:31:13.922] D_MSG : Initiating emergency download for RnD.
+[16:31:13.922] D_MSG : Create emergency messaging...
+[16:31:13.922] D_MSG : Create emergency messaging...END
+[16:31:13.922] D_MSG : Checking trace_usb...END
+[16:31:13.922] D_MSG : setHandshakeMessageStorageStatus...
+[16:31:13.922] D_MSG : setHandshakeMessageStorageStatus...END
+[16:31:13.922] D_MSG : Get connectionString...
+[16:31:13.937] D_MSG : Get connectionString...END
+[16:31:13.937] D_MSG : Open messaging...
+[16:31:13.937] D_MSG : Open messaging...END
+[16:31:13.937] D_MSG : Create EmergencyProgrammer V3..
+[16:31:13.937] D_MSG : Create EmergencyProgrammer V3..END
+[16:31:13.937] D_MSG : EMERGENCY FLASH START
+[16:31:13.937] D_MSG : Emergency Programmer V3 version 2015.03.09.001
+[16:31:13.937] D_MSG : ED download selected
+[16:31:13.937] D_MSG : Sahara image entries START
+[16:31:13.937] D_MSG : 0x0D, H:\RM-1104\MPRG8992_fh.ede, true
+[16:31:13.937] D_MSG : Sahara image entries END
+[16:31:13.937] D_MSG : Starting Sahara emergency download
+[16:31:13.937] D_MSG : Entering state WAIT_HELLO
+[16:31:13.937] D_MSG : HELLO packet already received as handshake message
+[16:31:13.937] D_MSG : Erased stored HELLO packet
+[16:31:13.937] D_MSG : Sending HELLO_RESP
+[16:31:13.937] D_MSG : HELLO_RESP sent
+[16:31:13.937] D_MSG : Entering state WAIT_COMMAND
+[16:31:13.937] D_MSG : READ_DATA received
+[16:31:13.937] D_MSG : Opening image H:\RM-1104\MPRG8992_fh.ede
+[16:31:13.937] D_MSG : Image opened successfully
+[16:31:13.937] D_MSG : Sending RAW_DATA
+[16:31:13.937] D_MSG : RAW_DATA sent
+[16:31:13.937] D_MSG : READ_DATA received
+[16:31:13.937] D_MSG : Sending RAW_DATA
+[16:31:13.937] D_MSG : RAW_DATA sent
+[16:31:13.937] D_MSG : READ_DATA received
+[16:31:13.937] D_MSG : Sending RAW_DATA
+[16:31:13.937] D_MSG : RAW_DATA sent
+[16:31:13.937] D_MSG : READ_DATA received
+[16:31:13.937] D_MSG : Sending RAW_DATA
+[16:31:13.937] D_MSG : RAW_DATA sent
+[16:31:13.937] D_MSG : READ_DATA received
+[16:31:13.937] D_MSG : Sending RAW_DATA
+[16:31:13.937] D_MSG : RAW_DATA sent
+[16:31:13.942] D_MSG : READ_DATA received
+[16:31:13.942] D_MSG : Sending RAW_DATA
+[16:31:13.942] D_MSG : RAW_DATA sent
+[16:31:13.942] D_MSG : READ_DATA received
+[16:31:13.942] D_MSG : Sending RAW_DATA
+[16:31:13.943] D_MSG : RAW_DATA sent
+[16:31:13.943] D_MSG : READ_DATA received
+[16:31:13.943] D_MSG : Sending RAW_DATA
+[16:31:13.944] D_MSG : RAW_DATA sent
+[16:31:13.944] D_MSG : READ_DATA received
+[16:31:13.944] D_MSG : Sending RAW_DATA
+[16:31:13.945] D_MSG : RAW_DATA sent
+[16:31:13.945] D_MSG : READ_DATA received
+[16:31:13.945] D_MSG : Sending RAW_DATA
+[16:31:13.945] D_MSG : RAW_DATA sent
+[16:31:13.946] D_MSG : READ_DATA received
+[16:31:13.946] D_MSG : Sending RAW_DATA
+[16:31:13.946] D_MSG : RAW_DATA sent
+[16:31:13.947] D_MSG : READ_DATA received
+[16:31:13.947] D_MSG : Sending RAW_DATA
+[16:31:13.947] D_MSG : RAW_DATA sent
+[16:31:13.947] D_MSG : READ_DATA received
+[16:31:13.947] D_MSG : Sending RAW_DATA
+[16:31:13.948] D_MSG : RAW_DATA sent
+[16:31:13.949] D_MSG : READ_DATA received
+[16:31:13.949] D_MSG : Sending RAW_DATA
+[16:31:13.949] D_MSG : RAW_DATA sent
+[16:31:13.949] D_MSG : READ_DATA received
+[16:31:13.949] D_MSG : Sending RAW_DATA
+[16:31:13.949] D_MSG : RAW_DATA sent
+[16:31:13.950] D_MSG : READ_DATA received
+[16:31:13.950] D_MSG : Sending RAW_DATA
+[16:31:13.950] D_MSG : RAW_DATA sent
+[16:31:13.951] D_MSG : READ_DATA received
+[16:31:13.951] D_MSG : Sending RAW_DATA
+[16:31:13.951] D_MSG : RAW_DATA sent
+[16:31:13.952] D_MSG : READ_DATA received
+[16:31:13.954] D_MSG : Sending RAW_DATA
+[16:31:13.954] D_MSG : RAW_DATA sent
+[16:31:13.956] D_MSG : READ_DATA received
+[16:31:13.956] D_MSG : Sending RAW_DATA
+[16:31:13.956] D_MSG : RAW_DATA sent
+[16:31:13.956] D_MSG : READ_DATA received
+[16:31:13.956] D_MSG : Sending RAW_DATA
+[16:31:13.956] D_MSG : RAW_DATA sent
+[16:31:13.956] D_MSG : READ_DATA received
+[16:31:13.956] D_MSG : Sending RAW_DATA
+[16:31:13.956] D_MSG : RAW_DATA sent
+[16:31:13.956] D_MSG : READ_DATA received
+[16:31:13.956] D_MSG : Sending RAW_DATA
+[16:31:13.956] D_MSG : RAW_DATA sent
+[16:31:13.956] D_MSG : READ_DATA received
+[16:31:13.956] D_MSG : Sending RAW_DATA
+[16:31:13.956] D_MSG : RAW_DATA sent
+[16:31:13.956] D_MSG : READ_DATA received
+[16:31:13.956] D_MSG : Sending RAW_DATA
+[16:31:13.956] D_MSG : RAW_DATA sent
+[16:31:13.956] D_MSG : READ_DATA received
+[16:31:13.956] D_MSG : Sending RAW_DATA
+[16:31:13.956] D_MSG : RAW_DATA sent
+[16:31:13.956] D_MSG : READ_DATA received
+[16:31:13.956] D_MSG : Sending RAW_DATA
+[16:31:13.956] D_MSG : RAW_DATA sent
+[16:31:13.956] D_MSG : READ_DATA received
+[16:31:13.956] D_MSG : Sending RAW_DATA
+[16:31:13.956] D_MSG : RAW_DATA sent
+[16:31:13.956] D_MSG : READ_DATA received
+[16:31:13.956] D_MSG : Sending RAW_DATA
+[16:31:13.956] D_MSG : RAW_DATA sent
+[16:31:13.956] D_MSG : READ_DATA received
+[16:31:13.956] D_MSG : Sending RAW_DATA
+[16:31:13.956] D_MSG : RAW_DATA sent
+[16:31:13.956] D_MSG : READ_DATA received
+[16:31:13.956] D_MSG : Sending RAW_DATA
+[16:31:13.956] D_MSG : RAW_DATA sent
+[16:31:13.956] D_MSG : READ_DATA received
+[16:31:13.956] D_MSG : Sending RAW_DATA
+[16:31:13.956] D_MSG : RAW_DATA sent
+[16:31:13.956] D_MSG : READ_DATA received
+[16:31:13.956] D_MSG : Sending RAW_DATA
+[16:31:13.956] D_MSG : RAW_DATA sent
+[16:31:13.956] D_MSG : READ_DATA received
+[16:31:13.956] D_MSG : Sending RAW_DATA
+[16:31:13.956] D_MSG : RAW_DATA sent
+[16:31:13.956] D_MSG : READ_DATA received
+[16:31:13.956] D_MSG : Sending RAW_DATA
+[16:31:13.956] D_MSG : RAW_DATA sent
+[16:31:13.956] D_MSG : READ_DATA received
+[16:31:13.956] D_MSG : Sending RAW_DATA
+[16:31:13.956] D_MSG : RAW_DATA sent
+[16:31:13.956] D_MSG : READ_DATA received
+[16:31:13.956] D_MSG : Sending RAW_DATA
+[16:31:13.956] D_MSG : RAW_DATA sent
+[16:31:13.956] D_MSG : READ_DATA received
+[16:31:13.956] D_MSG : Sending RAW_DATA
+[16:31:13.971] D_MSG : RAW_DATA sent
+[16:31:13.971] D_MSG : READ_DATA received
+[16:31:13.971] D_MSG : Sending RAW_DATA
+[16:31:13.971] D_MSG : RAW_DATA sent
+[16:31:13.971] D_MSG : READ_DATA received
+[16:31:13.971] D_MSG : Sending RAW_DATA
+[16:31:13.971] D_MSG : RAW_DATA sent
+[16:31:13.971] D_MSG : READ_DATA received
+[16:31:13.971] D_MSG : Sending RAW_DATA
+[16:31:13.971] D_MSG : RAW_DATA sent
+[16:31:13.971] D_MSG : READ_DATA received
+[16:31:13.971] D_MSG : Sending RAW_DATA
+[16:31:13.971] D_MSG : RAW_DATA sent
+[16:31:13.971] D_MSG : READ_DATA received
+[16:31:13.971] D_MSG : Sending RAW_DATA
+[16:31:13.971] D_MSG : RAW_DATA sent
+[16:31:13.971] D_MSG : READ_DATA received
+[16:31:13.971] D_MSG : Sending RAW_DATA
+[16:31:13.971] D_MSG : RAW_DATA sent
+[16:31:13.977] D_MSG : READ_DATA received
+[16:31:13.977] D_MSG : Sending RAW_DATA
+[16:31:13.977] D_MSG : RAW_DATA sent
+[16:31:13.977] D_MSG : READ_DATA received
+[16:31:13.977] D_MSG : Sending RAW_DATA
+[16:31:13.978] D_MSG : RAW_DATA sent
+[16:31:13.978] D_MSG : READ_DATA received
+[16:31:13.978] D_MSG : Sending RAW_DATA
+[16:31:13.979] D_MSG : RAW_DATA sent
+[16:31:13.979] D_MSG : READ_DATA received
+[16:31:13.979] D_MSG : Sending RAW_DATA
+[16:31:13.980] D_MSG : RAW_DATA sent
+[16:31:13.980] D_MSG : READ_DATA received
+[16:31:13.980] D_MSG : Sending RAW_DATA
+[16:31:13.980] D_MSG : RAW_DATA sent
+[16:31:13.981] D_MSG : READ_DATA received
+[16:31:13.981] D_MSG : Sending RAW_DATA
+[16:31:13.981] D_MSG : RAW_DATA sent
+[16:31:13.982] D_MSG : READ_DATA received
+[16:31:13.982] D_MSG : Sending RAW_DATA
+[16:31:13.982] D_MSG : RAW_DATA sent
+[16:31:13.983] D_MSG : READ_DATA received
+[16:31:13.983] D_MSG : Sending RAW_DATA
+[16:31:13.983] D_MSG : RAW_DATA sent
+[16:31:13.984] D_MSG : READ_DATA received
+[16:31:13.984] D_MSG : Sending RAW_DATA
+[16:31:13.984] D_MSG : RAW_DATA sent
+[16:31:13.985] D_MSG : READ_DATA received
+[16:31:13.985] D_MSG : Sending RAW_DATA
+[16:31:13.985] D_MSG : RAW_DATA sent
+[16:31:13.985] D_MSG : READ_DATA received
+[16:31:13.986] D_MSG : Sending RAW_DATA
+[16:31:13.986] D_MSG : RAW_DATA sent
+[16:31:13.986] D_MSG : READ_DATA received
+[16:31:13.986] D_MSG : Sending RAW_DATA
+[16:31:13.987] D_MSG : RAW_DATA sent
+[16:31:13.987] D_MSG : READ_DATA received
+[16:31:13.987] D_MSG : Sending RAW_DATA
+[16:31:13.987] D_MSG : RAW_DATA sent
+[16:31:13.988] D_MSG : READ_DATA received
+[16:31:13.988] D_MSG : Sending RAW_DATA
+[16:31:13.988] D_MSG : RAW_DATA sent
+[16:31:13.989] D_MSG : READ_DATA received
+[16:31:13.989] D_MSG : Sending RAW_DATA
+[16:31:13.989] D_MSG : RAW_DATA sent
+[16:31:13.990] D_MSG : READ_DATA received
+[16:31:13.990] D_MSG : Sending RAW_DATA
+[16:31:13.990] D_MSG : RAW_DATA sent
+[16:31:13.991] D_MSG : READ_DATA received
+[16:31:13.991] D_MSG : Sending RAW_DATA
+[16:31:13.991] D_MSG : RAW_DATA sent
+[16:31:13.991] D_MSG : READ_DATA received
+[16:31:13.991] D_MSG : Sending RAW_DATA
+[16:31:13.991] D_MSG : RAW_DATA sent
+[16:31:13.991] D_MSG : READ_DATA received
+[16:31:13.991] D_MSG : Sending RAW_DATA
+[16:31:13.991] D_MSG : RAW_DATA sent
+[16:31:13.991] D_MSG : READ_DATA received
+[16:31:13.991] D_MSG : Sending RAW_DATA
+[16:31:13.991] D_MSG : RAW_DATA sent
+[16:31:13.991] D_MSG : READ_DATA received
+[16:31:13.991] D_MSG : Sending RAW_DATA
+[16:31:13.991] D_MSG : RAW_DATA sent
+[16:31:13.991] D_MSG : READ_DATA received
+[16:31:13.991] D_MSG : Sending RAW_DATA
+[16:31:13.991] D_MSG : RAW_DATA sent
+[16:31:13.991] D_MSG : READ_DATA received
+[16:31:13.991] D_MSG : Sending RAW_DATA
+[16:31:13.991] D_MSG : RAW_DATA sent
+[16:31:13.991] D_MSG : READ_DATA received
+[16:31:13.991] D_MSG : Sending RAW_DATA
+[16:31:13.991] D_MSG : RAW_DATA sent
+[16:31:13.991] D_MSG : END_IMAGE_TX received
+[16:31:13.991] D_MSG : END_IMAGE_TX with success status
+[16:31:13.991] D_MSG : Closing image H:\RM-1104\MPRG8992_fh.ede
+[16:31:13.991] D_MSG : Image closed successfully
+[16:31:13.991] D_MSG : Sending DONE
+[16:31:13.991] D_MSG : DONE sent
+[16:31:13.991] D_MSG : Entering state WAIT_DONE_RESP
+[16:31:13.991] D_MSG : DONE_RESP received
+[16:31:13.991] D_MSG : Stopped Sahara emergency download (status code = 0)
+[16:31:16.019] D_MSG : Emergency Programmer V3 version 2015.03.09.001
+[16:31:16.019] D_MSG : EDPAYLOAD download selected
+[16:31:16.019] D_MSG : Sending firehose single image
+[16:31:16.019] D_MSG : Waiting for Ed ready message, timeout 500 ms
+[16:31:16.019] D_MSG : <?xml version="1.0" encoding="UTF-8" ?><data><log value="Chip serial num: 0 (0x0)"/></data>ݠ
+[16:31:16.019] D_MSG : Waiting for Ed ready message...DONE, status 0
+[16:31:16.019] D_MSG : Handling ed image H:\RM-1104\RM1104_fh.edp to partition EMERGENCY
+[16:31:16.019] D_MSG : Image opened successfully for reading
+[16:31:16.187] D_MSG : Payload tool: 
+[16:31:16.187] D_MSG : Oct 20 2015 10:25:39 Version 000.001.000
+[16:31:16.187] D_MSG : Payload generation info: 
+[16:31:16.187] D_MSG : Tue Dec 29 10:53:07 2015
+ SW_ID:000000000000001AH, KCI:1322, MSM_ID:009690E100450000H, RKH:9CFA9ADB101CE41EC5E0B4BF586BCD37A4BA931FH
+[16:31:16.187] D_MSG : Send signature
+[16:31:16.188] D_MSG : <?xml version="1.0" encoding="UTF-8" ?><data><log value="VIP - Validated Image Programming is enabled - Validation is enabled."/></data>
+[16:31:16.374] D_MSG : Send signature. DONE.
+[16:31:16.374] D_MSG : Send hashtable
+[16:31:16.380] D_MSG : <?xml version="1.0" encoding="UTF-8" ?><data><log value="(P0000) (H0255) Using Table 0"/></data>
+[16:31:16.381] D_MSG : <?xml version="1.0" encoding="UTF-8" ?><data><log value="VIP - HASH of packet ACCEPTED"/></data>
+[16:31:16.382] D_MSG : Send hashtable.DONE.( 0 )
+[16:31:16.382] D_MSG : Configure FIREHOSE
+[16:31:16.383] D_MSG : <?xml version="1.0" encoding="UTF-8" ?><data><log value="(P0001) (H0000) Using Table 1"/></data>
+[16:31:16.384] D_MSG : <?xml version="1.0" encoding="UTF-8" ?><data><log value="VIP - HASH of packet ACCEPTED"/></data>
+[16:31:16.385] D_MSG : <?xml version="1.0" encoding="UTF-8" ?><data><log value="Calling hotplug_poll_device('MMC')"/></data>
+[16:31:16.491] D_MSG : <?xml version="1.0" encoding="UTF-8" ?><data><log value="num_partition_sectors=61071360"/></data>
+[16:31:16.491] D_MSG : <?xml version="1.0" encoding="UTF-8" ?><data><log value="SECTOR_SIZE_IN_BYTES=512"/></data>
+[16:31:16.491] D_MSG : <?xml version="1.0" encoding="UTF-8" ?><data><log value="num_physical_partitions=3"/></data>
+[16:31:16.491] D_MSG : <?xml version="1.0" encoding="UTF-8" ?><data><log value="serial #=0 (0x0)"/></data>
+[16:31:16.491] D_MSG : <?xml version="1.0" encoding="UTF-8" ?><data><response value="ACK" MinVersionSupported="1" MemoryName="eMMC" MaxPayloadSizeFromTargetInBytes="1024" MaxPayloadSizeToTargetInBytes="8192" MaxPayloadSizeToTargetInBytesSupported="8192" MaxXMLSizeInBytes="4096" Version="1" TargetName="8992" BuildId="1,0000000" DateTime="Sep 15 2015 - 11:15:32" /></data>
+[16:31:16.491] D_MSG : Successfully configured FIREHOSE
+[16:31:16.491] D_MSG : <?xml version="1.0" encoding="UTF-8" ?><data><log value="start 106496, num 997"/></data>
+[16:31:16.491] D_MSG : Rawmode: ON
+
+[16:31:16.650] D_MSG : <?xml version="1.0" encoding="UTF-8" ?><data><log value="Finished sector address 107493"/></data>
+[16:31:16.650] D_MSG : Rawmode: OFF
+
+[16:31:16.652] D_MSG : <?xml version="1.0" encoding="UTF-8" ?><data><log value="start 122880, num 375"/></data>
+[16:31:16.652] D_MSG : Rawmode: ON
+
+[16:31:16.715] D_MSG : <?xml version="1.0" encoding="UTF-8" ?><data><log value="Finished sector address 123255"/></data>
+[16:31:16.715] D_MSG : Rawmode: OFF
+
+[16:31:16.717] D_MSG : <?xml version="1.0" encoding="UTF-8" ?><data><log value="start 126976, num 1125"/></data>
+[16:31:16.717] D_MSG : Rawmode: ON
+
+[16:31:16.881] D_MSG : <?xml version="1.0" encoding="UTF-8" ?><data><log value="Finished sector address 128101"/></data>
+[16:31:16.882] D_MSG : Rawmode: OFF
+
+[16:31:16.884] D_MSG : <?xml version="1.0" encoding="UTF-8" ?><data><log value="start 118784, num 2438"/></data>
+[16:31:16.884] D_MSG : Rawmode: ON
+
+[16:31:17.088] D_MSG : Send hashtable
+[16:31:17.088] D_MSG : Send hashtable.DONE.( 0 )
+[16:31:17.236] D_MSG : <?xml version="1.0" encoding="UTF-8" ?><data><log value="Finished sector address 121222"/></data>
+[16:31:17.236] D_MSG : Rawmode: OFF
+
+[16:31:17.236] D_MSG : <?xml version="1.0" encoding="UTF-8" ?><data><log value="start 135168, num 519"/></data>
+[16:31:17.236] D_MSG : Rawmode: ON
+
+[16:31:17.318] D_MSG : <?xml version="1.0" encoding="UTF-8" ?><data><log value="Finished sector address 135687"/></data>
+[16:31:17.318] D_MSG : Rawmode: OFF
+
+[16:31:17.320] D_MSG : <?xml version="1.0" encoding="UTF-8" ?><data><log value="start 139264, num 3151"/></data>
+[16:31:17.321] D_MSG : Rawmode: ON
+
+[16:31:17.680] D_MSG : Send hashtable
+[16:31:17.685] D_MSG : Send hashtable.DONE.( 0 )
+[16:31:17.770] D_MSG : <?xml version="1.0" encoding="UTF-8" ?><data><log value="Finished sector address 142415"/></data>
+[16:31:17.770] D_MSG : Rawmode: OFF
+
+[16:31:17.775] D_MSG : <?xml version="1.0" encoding="UTF-8" ?><data><log value="start 114688, num 56"/></data>
+[16:31:17.775] D_MSG : Rawmode: ON
+
+[16:31:17.789] D_MSG : <?xml version="1.0" encoding="UTF-8" ?><data><log value="Finished sector address 114744"/></data>
+[16:31:17.789] D_MSG : Rawmode: OFF
+
+[16:31:17.789] D_MSG : <?xml version="1.0" encoding="UTF-8" ?><data><log value="start 131072, num 185"/></data>
+[16:31:17.789] D_MSG : Rawmode: ON
+
+[16:31:17.823] D_MSG : <?xml version="1.0" encoding="UTF-8" ?><data><log value="Finished sector address 131257"/></data>
+[16:31:17.823] D_MSG : Rawmode: OFF
+
+[16:31:17.824] D_MSG : <?xml version="1.0" encoding="UTF-8" ?><data><log value="start 110592, num 74"/></data>
+[16:31:17.824] D_MSG : Rawmode: ON
+
+[16:31:17.840] D_MSG : <?xml version="1.0" encoding="UTF-8" ?><data><log value="Finished sector address 110666"/></data>
+[16:31:17.840] D_MSG : Rawmode: OFF
+
+[16:31:17.840] D_MSG : <?xml version="1.0" encoding="UTF-8" ?><data><log value="start 36864, num 32"/></data>
+[16:31:17.840] D_MSG : Rawmode: ON
+
+[16:31:17.852] D_MSG : <?xml version="1.0" encoding="UTF-8" ?><data><log value="Finished sector address 36896"/></data>
+[16:31:17.853] D_MSG : Rawmode: OFF
+
+[16:31:17.855] D_MSG : <?xml version="1.0" encoding="UTF-8" ?><data><log value="start 237568, num 32"/></data>
+[16:31:17.855] D_MSG : Rawmode: ON
+
+[16:31:17.858] D_MSG : <?xml version="1.0" encoding="UTF-8" ?><data><log value="Finished sector address 237600"/></data>
+[16:31:17.858] D_MSG : Rawmode: OFF
+
+[16:31:17.858] D_MSG : <?xml version="1.0" encoding="UTF-8" ?><data><log value="start 253952, num 32"/></data>
+[16:31:17.858] D_MSG : Rawmode: ON
+
+[16:31:17.874] D_MSG : <?xml version="1.0" encoding="UTF-8" ?><data><log value="Finished sector address 253984"/></data>
+[16:31:17.874] D_MSG : Rawmode: OFF
+
+[16:31:17.874] D_MSG : <?xml version="1.0" encoding="UTF-8" ?><data><log value="start 0, num 34"/></data>
+[16:31:17.874] D_MSG : Rawmode: ON
+
+[16:31:17.889] D_MSG : <?xml version="1.0" encoding="UTF-8" ?><data><log value="Finished sector address 34"/></data>
+[16:31:17.890] D_MSG : Rawmode: OFF
+
+[16:31:17.890] D_MSG : Send power cmd.
+[16:31:18.305] D_MSG : Send power cmd. Done.
+[16:31:18.305] D_MSG : Handling ed image ended with status 0
+[16:31:18.305] D_MSG : Payload data transfer speed(FH) (1994.2 KB/s) Elapsed time 2.3 sec, data sent 4668143 bytes
+[16:31:18.305] D_MSG : EMERGENCY FLASH END
+[16:31:23.305] D_MSG : Emergency messaging closed successfully
+[16:31:23.312] D_MSG : Operation took about 10.00 seconds.
+[16:31:23.312] D_MSG : Exited with success

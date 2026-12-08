@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Setup.exe for Lumia Engineering Suite: a per-user installer that carries the published app as an
+    embedded zip. Build it with scripts\build-installer.ps1 (which publishes the app, zips it and passes
+    the zip in as PayloadZip). Framework-dependent like LES itself: on a PC without the .NET 8 Desktop
+    Runtime, Windows shows Microsoft's own prompt to install it.
+  -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <RootNamespace>LesSetup</RootNamespace>
+    <AssemblyName>LesSetup</AssemblyName>
+    <ApplicationIcon>..\..\src\WMBE.App\les.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>false</SelfContained>
+    <PublishSingleFile>true</PublishSingleFile>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(PayloadZip)' != ''">
+    <EmbeddedResource Include="$(PayloadZip)" LogicalName="payload.zip" />
+  </ItemGroup>
+
+</Project>

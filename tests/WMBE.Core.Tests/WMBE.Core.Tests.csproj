@@ -17,4 +17,8 @@
     <ProjectReference Include="..\..\src\WMBE.Core\WMBE.Core.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <None Include="Fixtures\**" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
 </Project>

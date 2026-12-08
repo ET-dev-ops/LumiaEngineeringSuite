@@ -1,0 +1,442 @@
+<UserControl x:Class="Wmbe.App.Views.BootloaderUnlockView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Grid Margin="24,20,24,16">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+
+        <StackPanel Grid.Row="0" Margin="0,0,0,12">
+            <TextBlock Text="Bootloader &amp; Unlock" Style="{StaticResource PageTitle}"/>
+            <TextBlock Text="Assess whether a specific phone can be unlocked, and what it would take. LES ships none of the unlock resources — when a prerequisite is missing the unlock is blocked, never attempted blind, and never reported as successful without on-device verification."
+                       Style="{StaticResource Caption}" Margin="0,2,0,0" TextWrapping="Wrap"/>
+        </StackPanel>
+
+        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+            <StackPanel>
+
+                <!-- Relock (via WPinternals) -->
+                <Border Style="{StaticResource Card}" Margin="0,0,0,12">
+                    <StackPanel>
+                        <TextBlock Text="Relock the bootloader (with WPinternals)" Style="{StaticResource H2}" Margin="0,0,0,6"/>
+                        <TextBlock TextWrapping="Wrap" Style="{StaticResource Caption}" Margin="0,0,0,10"
+                                   Text="LES does not relock the phone itself — WPinternals' relock uses its bootloader exploit, which LES does not reproduce. LES launches WPinternals' own relock, stops touching the phone while it runs, and then verifies the result on the device. It never closes WPinternals for you."/>
+
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                            <Button Content="Check phone" Style="{StaticResource SecondaryButton}" Command="{Binding RefreshRelockCommand}"/>
+                            <TextBlock Text="{Binding RelockStatus}" Style="{StaticResource Caption}" VerticalAlignment="Center" Margin="12,0,0,0" TextWrapping="Wrap"/>
+                        </StackPanel>
+
+                        <!-- Current state -->
+                        <Border Visibility="{Binding HasRelock, Converter={StaticResource BoolToVis}}"
+                                Padding="12,10" CornerRadius="8" Background="{DynamicResource Bg.Window}" Margin="0,0,0,10">
+                            <StackPanel>
+                                <TextBlock Text="{Binding Relock.Headline}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                                <TextBlock Text="{Binding Relock.Detail}" Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- WPinternals + FFU paths -->
+                        <TextBlock Text="WPinternals.exe" Style="{StaticResource Caption}" Margin="0,0,0,4"/>
+                        <Grid Margin="0,0,0,8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="{Binding Relock.Wpinternals.Path, TargetNullValue='Not found — choose it'}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                            <Button Grid.Column="1" Content="Choose…" Style="{StaticResource SecondaryButton}" Margin="10,0,0,0" Command="{Binding BrowseWpinternalsCommand}"/>
+                        </Grid>
+
+                        <TextBlock Text="Stock / profile FFU (optional — if WPinternals asks for it)" Style="{StaticResource Caption}" Margin="0,0,0,4"/>
+                        <Grid Margin="0,0,0,8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBox Text="{Binding RelockFfuPath, UpdateSourceTrigger=PropertyChanged}" VerticalContentAlignment="Center"/>
+                            <Button Grid.Column="1" Content="Browse…" Style="{StaticResource SecondaryButton}" Margin="10,0,0,0" Command="{Binding BrowseRelockFfuCommand}"/>
+                        </Grid>
+
+                        <!-- Blockers -->
+                        <ItemsControl ItemsSource="{Binding RelockBlockers}" Margin="0,2,0,0">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <TextBlock Text="{Binding}" Style="{StaticResource Caption}" Foreground="{DynamicResource State.Bad}" TextWrapping="Wrap" Margin="0,1"/>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+
+                        <!-- Steps -->
+                        <TextBlock Text="Steps" Style="{StaticResource Caption}" FontWeight="SemiBold" Margin="0,10,0,2"
+                                   Visibility="{Binding HasRelock, Converter={StaticResource BoolToVis}}"/>
+                        <ItemsControl ItemsSource="{Binding RelockSteps}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <TextBlock Text="{Binding}" Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,2"/>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+
+                        <!-- Actions -->
+                        <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
+                            <Button Content="Launch WPinternals" Style="{StaticResource PrimaryButton}" Command="{Binding LaunchWpinternalsCommand}"/>
+                            <Button Content="Verify on phone" Style="{StaticResource SecondaryButton}" Margin="10,0,0,0" Command="{Binding VerifyRelockCommand}"/>
+                        </StackPanel>
+
+                        <!-- Verdict -->
+                        <Border Visibility="{Binding HasVerdict, Converter={StaticResource BoolToVis}}"
+                                Padding="12,10" CornerRadius="8" Background="{DynamicResource Bg.CardAlt}" Margin="0,12,0,0">
+                            <StackPanel>
+                                <TextBlock Text="{Binding Verdict.Headline}" FontWeight="SemiBold" TextWrapping="Wrap">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="Foreground" Value="{DynamicResource State.Bad}"/>
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding Verdict.Ok}" Value="True">
+                                                    <Setter Property="Foreground" Value="{DynamicResource State.Good}"/>
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
+                                <TextBlock Text="{Binding Verdict.Detail}" Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </Border>
+
+                <!-- Unlock (via WPinternals) -->
+                <Border Style="{StaticResource Card}" Margin="0,0,0,12">
+                    <StackPanel>
+                        <TextBlock Text="Unlock the bootloader (with WPinternals)" Style="{StaticResource H2}" Margin="0,0,0,6"/>
+                        <TextBlock TextWrapping="Wrap" Style="{StaticResource Caption}" Margin="0,0,0,10"
+                                   Text="LES drives the flow but does not perform the unlock write itself. On a locked phone that write is WPinternals' flash-app exploit — device-specific, unreliable, and it crashes the phone into EDL between attempts — which LES does not reproduce. LES reads the lock state, launches WPinternals' own unlock, stops touching the phone while it runs (never closing it), and verifies the result on the device. Not hardware-tested; keep thor2 recovery ready."/>
+
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                            <Button Content="Check phone" Style="{StaticResource SecondaryButton}" Command="{Binding RefreshUnlockCommand}"/>
+                            <TextBlock Text="{Binding UnlockStatus}" Style="{StaticResource Caption}" VerticalAlignment="Center" Margin="12,0,0,0" TextWrapping="Wrap"/>
+                        </StackPanel>
+
+                        <!-- Current state -->
+                        <Border Visibility="{Binding HasUnlockLaunch, Converter={StaticResource BoolToVis}}"
+                                Padding="12,10" CornerRadius="8" Background="{DynamicResource Bg.Window}" Margin="0,0,0,10">
+                            <StackPanel>
+                                <TextBlock Text="{Binding UnlockLaunch.Headline}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                                <TextBlock Text="{Binding UnlockLaunch.Detail}" Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- WPinternals + FFU paths -->
+                        <TextBlock Text="WPinternals.exe" Style="{StaticResource Caption}" Margin="0,0,0,4"/>
+                        <Grid Margin="0,0,0,8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="{Binding UnlockLaunch.Wpinternals.Path, TargetNullValue='Not found — choose it'}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                            <Button Grid.Column="1" Content="Choose…" Style="{StaticResource SecondaryButton}" Margin="10,0,0,0" Command="{Binding BrowseWpinternalsCommand}"/>
+                        </Grid>
+
+                        <TextBlock Text="Phone's own stock / profile FFU" Style="{StaticResource Caption}" Margin="0,0,0,4"/>
+                        <Grid Margin="0,0,0,8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBox Text="{Binding UnlockProfileFfuPath, UpdateSourceTrigger=PropertyChanged}" VerticalContentAlignment="Center"/>
+                            <Button Grid.Column="1" Content="Browse…" Style="{StaticResource SecondaryButton}" Margin="10,0,0,0" Command="{Binding BrowseUnlockProfileCommand}"/>
+                        </Grid>
+
+                        <TextBlock Text="Donor FFU — supported OS build (if WPinternals says the phone's build isn't supported)" Style="{StaticResource Caption}" Margin="0,0,0,4"/>
+                        <Grid Margin="0,0,0,8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBox Text="{Binding UnlockDonorFfuPath, UpdateSourceTrigger=PropertyChanged}" VerticalContentAlignment="Center"/>
+                            <Button Grid.Column="1" Content="Browse…" Style="{StaticResource SecondaryButton}" Margin="10,0,0,0" Command="{Binding BrowseUnlockDonorCommand}"/>
+                        </Grid>
+
+                        <!-- Blockers -->
+                        <ItemsControl ItemsSource="{Binding UnlockBlockers}" Margin="0,2,0,0">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <TextBlock Text="{Binding}" Style="{StaticResource Caption}" Foreground="{DynamicResource State.Bad}" TextWrapping="Wrap" Margin="0,1"/>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+
+                        <!-- Steps -->
+                        <TextBlock Text="Steps" Style="{StaticResource Caption}" FontWeight="SemiBold" Margin="0,10,0,2"
+                                   Visibility="{Binding HasUnlockLaunch, Converter={StaticResource BoolToVis}}"/>
+                        <ItemsControl ItemsSource="{Binding UnlockSteps}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <TextBlock Text="{Binding}" Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,2"/>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+
+                        <!-- Actions -->
+                        <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
+                            <Button Content="Launch WPinternals" Style="{StaticResource PrimaryButton}" Command="{Binding LaunchUnlockWpCommand}"/>
+                            <Button Content="Verify on phone" Style="{StaticResource SecondaryButton}" Margin="10,0,0,0" Command="{Binding VerifyUnlockCommand}"/>
+                        </StackPanel>
+
+                        <!-- Verdict -->
+                        <Border Visibility="{Binding HasUnlockVerdict, Converter={StaticResource BoolToVis}}"
+                                Padding="12,10" CornerRadius="8" Background="{DynamicResource Bg.CardAlt}" Margin="0,12,0,0">
+                            <StackPanel>
+                                <TextBlock Text="{Binding UnlockVerdict.Headline}" FontWeight="SemiBold" TextWrapping="Wrap">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="Foreground" Value="{DynamicResource State.Bad}"/>
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding UnlockVerdict.Ok}" Value="True">
+                                                    <Setter Property="Foreground" Value="{DynamicResource State.Good}"/>
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
+                                <TextBlock Text="{Binding UnlockVerdict.Detail}" Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </Border>
+
+                <!-- Target + resources -->
+                <Border Style="{StaticResource Card}" Margin="0,0,0,12">
+                    <StackPanel>
+                        <TextBlock Text="Target device &amp; unlock resources (native-reproduction assessment)" Style="{StaticResource H2}" Margin="0,0,0,10"/>
+
+                        <Grid Margin="0,0,0,8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="150"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="Model" Style="{StaticResource Caption}" VerticalAlignment="Center"/>
+                            <ComboBox Grid.Column="1" ItemsSource="{Binding Models}" SelectedItem="{Binding SelectedModel}"
+                                      DisplayMemberPath="FriendlyName" VerticalContentAlignment="Center" HorizontalAlignment="Left" Width="300"/>
+                        </Grid>
+
+                        <CheckBox Content="A phone is connected and readable in flash mode"
+                                  IsChecked="{Binding DeviceInFlashMode}" Margin="0,4,0,10"/>
+
+                        <TextBlock Text="Signed unlock/engineering loader (model-matched)" Style="{StaticResource Caption}" Margin="0,0,0,4"/>
+                        <Grid Margin="0,0,0,8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBox Text="{Binding LoaderPath, UpdateSourceTrigger=PropertyChanged}" VerticalContentAlignment="Center"/>
+                            <Button Grid.Column="1" Content="Browse…" Style="{StaticResource SecondaryButton}" Margin="10,0,0,0" Command="{Binding BrowseLoaderCommand}"/>
+                        </Grid>
+
+                        <TextBlock Text="Patch definitions (model/firmware-matched)" Style="{StaticResource Caption}" Margin="0,0,0,4"/>
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBox Text="{Binding PatchesPath, UpdateSourceTrigger=PropertyChanged}" VerticalContentAlignment="Center"/>
+                            <Button Grid.Column="1" Content="Browse…" Style="{StaticResource SecondaryButton}" Margin="10,0,0,0" Command="{Binding BrowsePatchesCommand}"/>
+                            <Button Grid.Column="2" Content="Assess" Style="{StaticResource PrimaryButton}" Margin="10,0,0,0" Command="{Binding AssessCommand}"/>
+                        </Grid>
+                    </StackPanel>
+                </Border>
+
+                <!-- Report -->
+                <Border Style="{StaticResource Card}" Margin="0,0,0,12"
+                        Visibility="{Binding HasReport, Converter={StaticResource BoolToVis}}">
+                    <StackPanel>
+                        <TextBlock Text="Requirements report" Style="{StaticResource H2}" Margin="0,0,0,8"/>
+                        <TextBlock Text="{Binding Report.Summary}" TextWrapping="Wrap" FontWeight="SemiBold" Margin="0,0,0,10">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="Foreground" Value="{DynamicResource State.Bad}"/>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding Report.CanProceed}" Value="True">
+                                            <Setter Property="Foreground" Value="{DynamicResource State.Good}"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+
+                        <TextBlock Text="Satisfied" Style="{StaticResource Caption}" Foreground="{DynamicResource State.Good}" Margin="0,4,0,2"/>
+                        <ItemsControl ItemsSource="{Binding Satisfied}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <TextBlock Text="{Binding}" Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,1"/>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+
+                        <TextBlock Text="Missing — blocks the unlock" Style="{StaticResource Caption}" Foreground="{DynamicResource State.Bad}" Margin="0,10,0,2"/>
+                        <ItemsControl ItemsSource="{Binding Missing}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <TextBlock Text="{Binding}" Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,1"/>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </Border>
+
+                <!-- Risks / recovery / authorization -->
+                <Border Style="{StaticResource Card}"
+                        Visibility="{Binding HasReport, Converter={StaticResource BoolToVis}}">
+                    <StackPanel>
+                        <TextBlock Text="Risks &amp; recovery" Style="{StaticResource H2}" Margin="0,0,0,8"/>
+                        <ItemsControl ItemsSource="{Binding Risks}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <TextBlock Text="{Binding}" Style="{StaticResource Caption}" Foreground="{DynamicResource State.Warn}" TextWrapping="Wrap" Margin="0,1"/>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <ItemsControl ItemsSource="{Binding Recovery}" Margin="0,6,0,0">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <TextBlock Text="{Binding}" Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,1"/>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+
+                        <Border Margin="0,12,0,0" Padding="12,10" CornerRadius="8" Background="{DynamicResource Bg.Window}">
+                            <StackPanel>
+                                <TextBlock Text="Unlocking" FontWeight="SemiBold" Margin="0,0,0,4"/>
+                                <TextBlock TextWrapping="Wrap" Style="{StaticResource Caption}">
+                                    <Run Text="To unlock a phone now, use the &quot;Unlock the bootloader (with WPinternals)&quot; card above — LES drives the flow and launches WPinternals for the one exploit write. This card is a separate assessment of what a fully NATIVE unlock (no WPinternals) would need; LES does not reproduce the flash-app exploit, so a native unlock stays blocked. If that were built, you'd confirm it by typing this phrase into LES (not on the phone):"/>
+                                </TextBlock>
+                                <Border Margin="0,6" Padding="10,6" CornerRadius="6" Background="{DynamicResource Bg.CardAlt}" HorizontalAlignment="Left">
+                                    <TextBlock Text="{Binding RequiredUnlockToken}" FontFamily="{StaticResource MonoFont}" FontWeight="SemiBold"/>
+                                </Border>
+                                <TextBlock TextWrapping="Wrap" Style="{StaticResource Caption}"
+                                           Text="The destructive unlock runs over the USB flash transport, which is not yet hardware-verified. Follow the on-device test procedure; LES reports success only after the unlock is confirmed on the phone."/>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </Border>
+
+                <!-- NATIVE unlock (LES, no WPinternals launch) -->
+                <Border Style="{StaticResource Card}" Margin="0,0,0,12">
+                    <StackPanel>
+                        <TextBlock Text="Unlock the bootloader (NATIVE — LES, no WPinternals launch)" Style="{StaticResource H2}" Margin="0,0,0,6"/>
+                        <TextBlock TextWrapping="Wrap" Style="{StaticResource Caption}" Margin="0,0,0,10"
+                                   Text="Reproduces WPinternals' Spec B bootloader unlock from reverse engineering: the UEFI flash-app memory-corruption exploit, GPT edits, secure-boot-disabled NV image, and EFIESP patches all run natively over the USB flash transport. LES never launches WPinternals for this path — but its assets (SB image + PatchDefinitions.xml) are read from your install. NOT hardware-tested; high risk of EDL brick."/>
+
+                        <TextBlock Style="{StaticResource Caption}" Margin="0,0,0,8" TextWrapping="Wrap">
+                            <Run Text="Detected phone:" FontWeight="SemiBold"/>
+                            <Run Text="{Binding DetectedPhoneText, Mode=OneWay}"/>
+                        </TextBlock>
+
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                            <Button Content="Check phone &amp; assets" Style="{StaticResource SecondaryButton}" Command="{Binding AssessNativeCommand}"/>
+                            <TextBlock Text="{Binding NativeStatus}" Style="{StaticResource Caption}" VerticalAlignment="Center" Margin="12,0,0,0" TextWrapping="Wrap"/>
+                        </StackPanel>
+
+                        <!-- Assessment -->
+                        <Border Visibility="{Binding HasNativeAssessment, Converter={StaticResource BoolToVis}}"
+                                Padding="12,10" CornerRadius="8" Background="{DynamicResource Bg.Window}" Margin="0,0,0,10">
+                            <StackPanel>
+                                <TextBlock Text="{Binding NativeAssessment.Summary}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                                <TextBlock Text="Satisfied" Style="{StaticResource Caption}" Foreground="{DynamicResource State.Good}" Margin="0,8,0,2"/>
+                                <ItemsControl ItemsSource="{Binding NativeSatisfied}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Text="{Binding}" Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,1"/>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                                <TextBlock Text="Missing / blockers" Style="{StaticResource Caption}" Foreground="{DynamicResource State.Bad}" Margin="0,8,0,2"/>
+                                <ItemsControl ItemsSource="{Binding NativeMissing}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Text="{Binding}" Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,1"/>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                                <ItemsControl ItemsSource="{Binding NativeBlockers}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Text="{Binding}" Style="{StaticResource Caption}" Foreground="{DynamicResource State.Warn}" TextWrapping="Wrap" Margin="0,1"/>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- Resource paths -->
+                        <TextBlock Text="Profile FFU (phone's stock firmware)" Style="{StaticResource Caption}" Margin="0,0,0,4"/>
+                        <Grid Margin="0,0,0,8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBox Text="{Binding NativeProfileFfuPath, UpdateSourceTrigger=PropertyChanged}" VerticalContentAlignment="Center"/>
+                            <Button Grid.Column="1" Content="Browse…" Style="{StaticResource SecondaryButton}" Margin="10,0,0,0" Command="{Binding BrowseNativeProfileCommand}"/>
+                        </Grid>
+
+                        <TextBlock Text="Donor FFU (WPinternals-supported OS build)" Style="{StaticResource Caption}" Margin="0,0,0,4"/>
+                        <Grid Margin="0,0,0,8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBox Text="{Binding NativeDonorFfuPath, UpdateSourceTrigger=PropertyChanged}" VerticalContentAlignment="Center"/>
+                            <Button Grid.Column="1" Content="Browse…" Style="{StaticResource SecondaryButton}" Margin="10,0,0,0" Command="{Binding BrowseNativeDonorCommand}"/>
+                        </Grid>
+
+                        <TextBlock Text="Emergency programmer (.ede)" Style="{StaticResource Caption}" Margin="0,0,0,4"/>
+                        <Grid Margin="0,0,0,8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBox Text="{Binding NativeEmergencyPath, UpdateSourceTrigger=PropertyChanged}" VerticalContentAlignment="Center"/>
+                            <Button Grid.Column="1" Content="Browse…" Style="{StaticResource SecondaryButton}" Margin="10,0,0,0" Command="{Binding BrowseNativeEmergencyCommand}"/>
+                        </Grid>
+
+                        <!-- Risks -->
+                        <TextBlock Text="Risks &amp; recovery" Style="{StaticResource Caption}" FontWeight="SemiBold" Margin="0,8,0,2"
+                                   Visibility="{Binding HasNativeAssessment, Converter={StaticResource BoolToVis}}"/>
+                        <ItemsControl ItemsSource="{Binding NativeRisks}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <TextBlock Text="{Binding}" Style="{StaticResource Caption}" Foreground="{DynamicResource State.Warn}" TextWrapping="Wrap" Margin="0,1"/>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <ItemsControl ItemsSource="{Binding NativeRecovery}" Margin="0,6,0,0">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <TextBlock Text="{Binding}" Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,1"/>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+
+                        <!-- Token + run -->
+                        <StackPanel Orientation="Horizontal" Margin="0,12,0,0" VerticalAlignment="Center">
+                            <TextBlock Text="Confirmation token:" Style="{StaticResource Caption}" VerticalAlignment="Center"/>
+                            <TextBox Text="{Binding NativeToken, UpdateSourceTrigger=PropertyChanged}" Width="160" Margin="10,0" VerticalContentAlignment="Center" FontFamily="{StaticResource MonoFont}"/>
+                            <TextBlock Text="{Binding RequiredNativeToken}" Style="{StaticResource Caption}" VerticalAlignment="Center" FontFamily="{StaticResource MonoFont}"/>
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                            <Button Content="Run NATIVE unlock (HIGH RISK)" Style="{StaticResource PrimaryButton}" Command="{Binding RunNativeCommand}"/>
+                        </StackPanel>
+
+                        <!-- Result -->
+                        <Border Visibility="{Binding HasNativeResult, Converter={StaticResource BoolToVis}}"
+                                Padding="12,10" CornerRadius="8" Background="{DynamicResource Bg.CardAlt}" Margin="0,12,0,0">
+                            <TextBlock Text="{Binding NativeResult.Summary}" TextWrapping="Wrap" FontWeight="SemiBold"/>
+                        </Border>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+        </ScrollViewer>
+    </Grid>
+</UserControl>

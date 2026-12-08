@@ -1,140 +1,205 @@
 using System.Collections.ObjectModel;
 using Wmbe.App.Mvvm;
-using Wmbe.Core.Engines;
 using Wmbe.Core.Models;
 
 namespace Wmbe.App.ViewModels;
 
 /// <summary>
-/// Lumia Device Management (module Card 1). Detects connected Lumia / Windows Phone / Qualcomm-EDL
-/// devices from the host PnP tree and reports each device's vendor and connection mode. Strictly
-/// read-only — it never flashes, erases or changes a device; it only observes identity so the user
-/// can confirm the right device before any action elsewhere.
+/// Phone Info (WPinternals' "Info" page): the connected phone(s) as LES's app-wide detection sees them,
+/// what the phone's flash app reports (platform, eMMC, firmware, bootloader security), and the boot
+/// controls: interrupt boot, read product code, boot Windows. Updates by itself whenever a phone is
+/// plugged in, removed or changes mode. Nothing here writes to the phone's storage.
 /// </summary>
 public sealed class DeviceManagementViewModel : PageViewModel
 {
-    public DeviceManagementViewModel(AppServices s) : base(s, "Lumia Device Management", "")
+    private CancellationTokenSource? _interruptCts;
+
+    public DeviceManagementViewModel(AppServices s) : base(s, "Phone Info", "")
     {
-        Group = "Device Management";
-        NavKey = "devices";
-
-        DetectCommand = new RelayCommand(() => _ = DetectAsync(), () => !IsBusy);
+        DetectCommand = new RelayCommand(() => _ = RescanAsync(), () => !IsBusy);
         OpenProfileCommand = new RelayCommand(() => S.NavigateToKey?.Invoke("lumiaProfile"));
-        ConfirmModelCommand = new RelayCommand(ConfirmModel, () => SelectedModel is not null);
-
-        foreach (var m in LumiaModelCatalog.All) ModelCandidates.Add(m);
-        SelectedModel = ModelCandidates.FirstOrDefault();
-        ApplyIdentification(DeviceIdentityEngine.Identify(Array.Empty<ModelEvidence>()));
+        InterruptBootCommand = new RelayCommand(() => _ = InterruptBootAsync(), () => !IsBusy && S.Phone.Count <= 1);
+        CancelInterruptCommand = new RelayCommand(() => _interruptCts?.Cancel(), () => IsWaiting);
+        ReadProductCommand = new RelayCommand(() => _ = ReadProductAsync(), () => !IsBusy && FlashInfo?.App == LumiaUefiApp.FlashApp);
+        ContinueCommand = new RelayCommand(() => _ = ContinueAsync(), () => !IsBusy && S.Phone.FlashPhone is not null);
+        S.Phone.Changed += Apply;
+        Apply();
     }
 
     public RelayCommand DetectCommand { get; }
     public RelayCommand OpenProfileCommand { get; }
-    public RelayCommand ConfirmModelCommand { get; }
+    public RelayCommand InterruptBootCommand { get; }
+    public RelayCommand CancelInterruptCommand { get; }
+    public RelayCommand ReadProductCommand { get; }
+    public RelayCommand ContinueCommand { get; }
 
+    public ObservableCollection<ConnectedPhone> Phones { get; } = new();
     public ObservableCollection<DetectedDevice> Devices { get; } = new();
 
-    // ---- Model identification (950 vs 950 XL) ----
-    public ObservableCollection<LumiaModelDescriptor> ModelCandidates { get; } = new();
-
-    private LumiaModelDescriptor? _selectedModel;
-    public LumiaModelDescriptor? SelectedModel
-    {
-        get => _selectedModel;
-        set { if (SetProperty(ref _selectedModel, value)) ConfirmModelCommand.RaiseCanExecuteChanged(); }
-    }
-
-    public ObservableCollection<string> IdentificationReasons { get; } = new();
-
-    private string _identificationSummary = "";
-    public string IdentificationSummary { get => _identificationSummary; private set => SetProperty(ref _identificationSummary, value); }
-
-    private string _identificationConfidence = "";
-    public string IdentificationConfidence { get => _identificationConfidence; private set => SetProperty(ref _identificationConfidence, value); }
-
-    private bool _modelIdentified;
-    public bool ModelIdentified { get => _modelIdentified; private set => SetProperty(ref _modelIdentified, value); }
-
-    private void ApplyIdentification(ModelIdentification id)
-    {
-        IdentificationSummary = id.Summary;
-        IdentificationConfidence = id.ConfidenceText;
-        ModelIdentified = id.IsIdentified;
-        IdentificationReasons.Clear();
-        foreach (var r in id.Reasons) IdentificationReasons.Add(r);
-        if (id.Model is not null)
-            SelectedModel = ModelCandidates.FirstOrDefault(m => m.Id == id.Model.Id) ?? SelectedModel;
-    }
-
-    private void ConfirmModel()
-    {
-        if (SelectedModel is null) return;
-        ApplyIdentification(DeviceIdentityEngine.FromUserSelection(SelectedModel.Id));
-        Status = $"Model set to {SelectedModel.FriendlyName}.";
-    }
-
-    private bool _hasRun;
-    public bool HasRun { get => _hasRun; private set => SetProperty(ref _hasRun, value); }
-
+    public bool HasPhones => Phones.Count > 0;
     public bool HasDevices => Devices.Count > 0;
 
-    private string _guidance = "Click Detect to scan for connected Lumia devices. Nothing is changed on any device — detection is read-only.";
-    public string Guidance { get => _guidance; private set => SetProperty(ref _guidance, value); }
-
-    private string _summary = "";
+    private string _summary = "Looking for a phone…";
     public string Summary { get => _summary; private set => SetProperty(ref _summary, value); }
+
+    private string _guidance = "";
+    public string Guidance { get => _guidance; private set => SetProperty(ref _guidance, value); }
 
     private string _warnings = "";
     public string Warnings { get => _warnings; private set => SetProperty(ref _warnings, value); }
     public bool HasWarnings => !string.IsNullOrWhiteSpace(Warnings);
 
-    protected override async Task InitializeAsync() => await DetectAsync();
+    // ---- flash-mode details (from the flash app's info query)
 
-    private async Task DetectAsync()
+    private LumiaUefiInfo? _flashInfo;
+    public LumiaUefiInfo? FlashInfo { get => _flashInfo; private set { SetProperty(ref _flashInfo, value); OnPropertyChanged(nameof(HasFlashInfo)); OnPropertyChanged(nameof(EmmcText)); OnPropertyChanged(nameof(SecurityDetail)); } }
+    public bool HasFlashInfo => FlashInfo is { Ok: true };
+
+    public string EmmcText => FlashInfo?.EmmcBytes is long b ? $"{b / 1_000_000_000.0:0.00} GB ({FlashInfo.EmmcSectors:N0} sectors)" : "—";
+
+    public string SecurityDetail => FlashInfo?.Security is not { } s ? "" :
+        $"Platform secure boot {OnOff(s.PlatformSecureBoot)} · Secure FFU {OnOff(s.SecureFfu)} · UEFI secure boot {OnOff(s.UefiSecureBoot)} · " +
+        $"JTAG {(s.JtagDisabled ? "disabled" : "enabled")} · RDC {(s.RdcPresent ? "present" : "none")} · Authenticated {(s.Authenticated ? "yes" : "no")}";
+
+    private static string OnOff(bool b) => b ? "on" : "off";
+
+    // ---- boot control state
+
+    private bool _isWaiting;
+    public bool IsWaiting { get => _isWaiting; private set { SetProperty(ref _isWaiting, value); CancelInterruptCommand.RaiseCanExecuteChanged(); } }
+
+    private string _actionText = "";
+    public string ActionText { get => _actionText; private set { SetProperty(ref _actionText, value); OnPropertyChanged(nameof(HasActionText)); } }
+    public bool HasActionText => ActionText.Length > 0;
+
+    private bool? _actionOk;
+    /// <summary>True/false after an action finished (colours the result line); null while idle or waiting.</summary>
+    public bool? ActionOk { get => _actionOk; private set => SetProperty(ref _actionOk, value); }
+
+    private void Apply()
+    {
+        Phones.Clear();
+        foreach (var p in S.Phone.Phones) Phones.Add(p);
+        Devices.Clear();
+        if (S.Phone.LastDetection is { } d)
+            foreach (var dev in d.Devices) Devices.Add(dev);
+
+        FlashInfo = S.Phone.FlashPhone?.Uefi;
+        Summary = S.Phone.Count switch
+        {
+            0 => "No Lumia connected",
+            1 => $"{S.Phone.Primary!.Headline} — {S.Phone.Primary.ModeText}",
+            _ => $"{S.Phone.Count} phones connected"
+        };
+        Guidance = BuildGuidance();
+        Warnings = string.Join(Environment.NewLine, S.Phone.LastDetection?.Warnings ?? new List<string>());
+        Status = "LES re-checks automatically whenever USB devices change.";
+        OnPropertyChanged(nameof(HasPhones));
+        OnPropertyChanged(nameof(HasDevices));
+        OnPropertyChanged(nameof(HasWarnings));
+        RaiseCommands();
+    }
+
+    private void RaiseCommands()
+    {
+        DetectCommand.RaiseCanExecuteChanged();
+        InterruptBootCommand.RaiseCanExecuteChanged();
+        CancelInterruptCommand.RaiseCanExecuteChanged();
+        ReadProductCommand.RaiseCanExecuteChanged();
+        ContinueCommand.RaiseCanExecuteChanged();
+    }
+
+    private string BuildGuidance()
+    {
+        if (S.Phone.Count == 0)
+            return "Connect the phone by USB. To start it in flash mode: arm Interrupt boot below and restart the phone, or with the phone off hold Volume Up while plugging it in.";
+        if (S.Phone.Count > 1)
+            return "More than one phone is connected. Pages that write to a phone will ask you to pick one; recovery and the boot controls need just one connected.";
+        var p = S.Phone.Primary!;
+        return p.Mode switch
+        {
+            LumiaConnectionMode.Normal => "Windows 10 Mobile is running. To get to flash mode, arm Interrupt boot and restart the phone. Deployment needs mass-storage mode (unlocked bootloader).",
+            LumiaConnectionMode.MassStorage => "The phone's storage is open to the PC. This is the mode Windows deployment and partition backup use.",
+            LumiaConnectionMode.Flash when p.Uefi?.App == LumiaUefiApp.BootManager =>
+                "The phone's boot manager is up — it's on its way into Windows. Arm Interrupt boot to stop it in flash mode.",
+            LumiaConnectionMode.Flash when p.HasUefi =>
+                "The phone is in flash mode. LES read its platform and security state from the flash app. Read product code gets the RM code; Boot Windows leaves flash mode.",
+            LumiaConnectionMode.Flash =>
+                "The phone is in flash mode (bootloader). LES couldn't query its flash app yet — close WPinternals or WDRT if they're open, then Re-scan.",
+            LumiaConnectionMode.EmergencyDownload => "The phone is in Qualcomm emergency mode (9008) — it's bricked. Open Recover a Bricked Phone.",
+            _ => "The phone's mode couldn't be determined from its USB identity."
+        };
+    }
+
+    protected override Task InitializeAsync() => RescanAsync();
+
+    private async Task RescanAsync()
     {
         if (IsBusy) return;
         IsBusy = true;
-        DetectCommand.RaiseCanExecuteChanged();
-        Status = "Scanning devices…";
-        Devices.Clear();
-
-        try
-        {
-            var result = await S.DeviceDetection.DetectAsync();
-            foreach (var d in result.Devices) Devices.Add(d);
-
-            // Attempt model identification from the detected devices' USB descriptors. On Lumia this
-            // narrows the vendor only (950 and 950 XL share USB IDs), so the honest result is "pick the
-            // model manually" — the user confirms below, which the deployment then uses.
-            var evidence = result.Devices
-                .Where(d => d.Vendor is DeviceVendor.Nokia or DeviceVendor.Microsoft)
-                .Select(d => ModelEvidence.UsbDescriptor(d.InstanceId))
-                .ToList();
-            if (evidence.Count > 0)
-                ApplyIdentification(DeviceIdentityEngine.Identify(evidence));
-
-            Guidance = result.Guidance ?? "";
-            Warnings = string.Join(Environment.NewLine, result.Warnings);
-            Summary = result.DeviceCount == 0
-                ? "No Lumia-related device detected."
-                : $"{result.DeviceCount} device(s) detected"
-                  + (result.AnyEdl ? " · includes a 9008 (EDL) device" : result.AnyFlash ? " · includes a flash-mode device" : "");
-
-            HasRun = true;
-            OnPropertyChanged(nameof(HasDevices));
-            OnPropertyChanged(nameof(HasWarnings));
-            Status = "Scan complete.";
-        }
-        catch (Exception ex)
-        {
-            Warnings = "Detection failed: " + ex.Message;
-            OnPropertyChanged(nameof(HasWarnings));
-            Status = "Error.";
-            S.Log.Error("Devices", ex.Message);
-        }
+        RaiseCommands();
+        try { await S.Phone.RefreshAsync(); Apply(); }
         finally
         {
             IsBusy = false;
-            DetectCommand.RaiseCanExecuteChanged();
+            RaiseCommands();
         }
+    }
+
+    // ---- boot controls
+
+    private async Task InterruptBootAsync()
+    {
+        if (IsBusy) return;
+        IsBusy = true; IsWaiting = true; ActionOk = null; RaiseCommands();
+        _interruptCts = new CancellationTokenSource();
+        try
+        {
+            var progress = new Progress<string>(t => ActionText = t);
+            ActionText = "Waiting for the phone's boot manager. Restart the phone now (Settings → Restart, or hold Power + Volume Down for about 10 s).";
+            var r = await S.Phone.InterruptBootAsync(progress, _interruptCts.Token);
+            ActionOk = r.Ok;
+            ActionText = r.Message;
+        }
+        catch (OperationCanceledException) { ActionOk = null; ActionText = "Interrupt boot cancelled."; }
+        catch (Exception ex) { ActionOk = false; ActionText = "Interrupt boot failed: " + ex.Message; S.Log.Error("Phone", ex.ToString()); }
+        finally
+        {
+            _interruptCts.Dispose(); _interruptCts = null;
+            IsWaiting = false; IsBusy = false;
+            Apply();
+        }
+    }
+
+    private async Task ReadProductAsync()
+    {
+        if (IsBusy) return;
+        IsBusy = true; ActionOk = null; RaiseCommands();
+        ActionText = "Switching to the phone-info app, reading product type and code, switching back to flash mode…";
+        try
+        {
+            var r = await S.Phone.ReadProductAsync();
+            ActionOk = r.Ok;
+            ActionText = r.Ok
+                ? $"Product type {r.ProductType}, product code {r.ProductCode ?? "—"}" + (r.Note is null ? "." : $". {r.Note}")
+                : "Couldn't read the product code: " + r.Error;
+        }
+        catch (Exception ex) { ActionOk = false; ActionText = "Product read failed: " + ex.Message; S.Log.Error("Phone", ex.ToString()); }
+        finally { IsBusy = false; Apply(); }
+    }
+
+    private async Task ContinueAsync()
+    {
+        if (IsBusy) return;
+        IsBusy = true; ActionOk = null; RaiseCommands();
+        ActionText = "Asking the phone to boot Windows…";
+        try
+        {
+            var r = await S.Phone.ContinueToWindowsAsync();
+            ActionOk = r.Ok;
+            ActionText = r.Message;
+        }
+        catch (Exception ex) { ActionOk = false; ActionText = "Couldn't leave flash mode: " + ex.Message; S.Log.Error("Phone", ex.ToString()); }
+        finally { IsBusy = false; Apply(); }
     }
 }

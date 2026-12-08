@@ -17,7 +17,13 @@ public enum DiskSafety
     EligibleTarget,       // A removable disk of plausible size that is not the host system/boot disk.
     EligibleWithWarning,  // Usable but unusual (non-USB bus, or unusually large) — extra caution.
     TooSmall,             // Below the minimum size for Windows ARM64.
-    Blocked               // Must never be written to (host system/boot disk, or read-only).
+    Blocked,              // Must never be written to (host system/boot disk, or read-only).
+    /// <summary>A phone's own internal storage (e.g. a Lumia eMMC in mass-storage mode). It holds the
+    /// bootloader chain (SBL1/UEFI/TZ/RPM…), device-unique data (DPP, modem calibration) and the OS.
+    /// A whole-disk deploy (<c>clean</c> + new GPT) destroys all of it and hard-bricks the phone into
+    /// Qualcomm Emergency Download mode, so the deploy engine refuses it outright. Partition-scoped,
+    /// backed-up writes (partition restore, GPT edits) are a different operation and are not affected.</summary>
+    PhoneInternalStorage
 }
 
 /// <summary>A physical disk on the host, with the facts needed to judge whether it is a safe target.</summary>
@@ -32,7 +38,17 @@ public sealed class PhysicalDiskInfo
     public bool IsReadOnly { get; set; }
     public string? PartitionStyle { get; set; }
 
+    /// <summary>True when the disk's GPT was read and it carries a phone firmware layout (e.g. DPP,
+    /// SBL1, UEFI, MainOS). Set by the engine after a read-only GPT probe; false when not probed.</summary>
+    public bool HasPhoneFirmwareLayout { get; set; }
+
+    /// <summary>The firmware partition names that identified the phone layout, for the safety reason.</summary>
+    public List<string> PhoneFirmwareEvidence { get; set; } = new();
+
     public bool IsUsb => string.Equals(BusType, "USB", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>True only for the two classifications a whole-disk deployment may target.</summary>
+    public bool IsDeployable => Safety is DiskSafety.EligibleTarget or DiskSafety.EligibleWithWarning;
     public double SizeGb => Math.Round(SizeBytes / (1024d * 1024 * 1024), 1);
 
     public DiskSafety Safety { get; set; }
@@ -42,6 +58,14 @@ public sealed class PhysicalDiskInfo
         $"Disk {Number} — {FriendlyName} · {SizeGb:N1} GB · {BusType ?? "?"}"
         + (IsBoot || IsSystem ? " · SYSTEM/BOOT" : "");
 }
+
+/// <summary>
+/// Result of a read-only raw probe of a physical disk (first sectors + GPT), used to identify what is
+/// on a disk before it may be erased. <see cref="Readable"/> is false when the raw device could not be
+/// opened or its first sectors could not be read (e.g. not elevated, disk gone) — callers that are about
+/// to erase must treat that as "unidentified" and refuse.
+/// </summary>
+public sealed record DiskProbeResult(bool Readable, bool HasGptSignature, GptLayout Layout, string? Error);
 
 /// <summary>One partition in a planned layout (not yet created).</summary>
 public sealed class PlannedPartition
@@ -96,11 +120,20 @@ public sealed class DeploymentStageResult
     public int? ExitCode { get; set; }
     public string? Evidence { get; set; }
 
+    /// <summary>Live completion percentage (0–100) for a long stage (e.g. DISM apply); null = indeterminate.</summary>
+    public int? Percent { get; set; }
+
+    /// <summary>True while this stage is running AND reporting a real percentage.</summary>
+    public bool HasPercent => Status == DeploymentStageStatus.Running && Percent is >= 0 and <= 100;
+
+    /// <summary>"42%" while a running stage reports progress, otherwise empty.</summary>
+    public string PercentText => HasPercent ? $"{Percent}%" : "";
+
     public string StatusText => Status switch
     {
         DeploymentStageStatus.Ok => "Ok",
         DeploymentStageStatus.Failed => "Failed",
-        DeploymentStageStatus.Running => "Running",
+        DeploymentStageStatus.Running => HasPercent ? $"{Percent}%" : "Running",
         DeploymentStageStatus.Skipped => "Skipped",
         _ => "Pending"
     };
@@ -124,6 +157,13 @@ public sealed class DeploymentRunResult
     public DeploymentOutcome Outcome { get; set; } = DeploymentOutcome.NotRun;
     public List<DeploymentStageResult> Stages { get; } = new();
     public PartitionPlan? Plan { get; set; }
+
+    /// <summary>In-place Lumia runs only: the reviewed layout plan, the WOA files found, and where the
+    /// partition table / boot store backups were written.</summary>
+    public LumiaDeployPlan? LumiaPlan { get; set; }
+    public LumiaWoaPackage? LumiaPackage { get; set; }
+    public string? BackupFolder { get; set; }
+
     public string Summary { get; set; } = "";
     public List<string> Warnings { get; } = new();
 

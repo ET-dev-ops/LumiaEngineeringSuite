@@ -109,12 +109,35 @@ mass-storage mode). That erased its boot chain and dropped it into Qualcomm EDL 
   reproduce WPinternals' unlock/root natively. It's three layers: **(1)** mechanics — `LumiaPatchEngine`
   (SHA-1-keyed file patches, reimplemented from RE, not copied) and the GPT edits; **(2)** binary assets
   (the `SB` secure-boot-disabled NV image + the patch definitions) — **sourced from the user's own WP
-  install at runtime, never shipped**; **(3)** the custom-flash signature-bypass write — **not recovered
-  from WP's source**, needs binary RE, and is the only thing gating a native unlock of a *locked* phone.
+  install at runtime, never shipped**; **(3)** the signature-bypass write — **characterised 2026-12-08 as a
+  UEFI flash-app memory-corruption exploit** (fully present in open-source `ReneLergner/WPinternals`, not
+  just the obfuscated binary): a signed FFU header plus a V2 offset-write pool overrun that overwrites the
+  already-validated hash/descriptor tables in flash-app RAM; it brute-forces the heap layout and reboots
+  (often via EDL) between attempts — the same failure mode that bricked the phone on 2026-12-07.
+  **Decision: LES does not reproduce layer 3.** The **Unlock the bootloader (with WPinternals)** card on
+  the Bootloader & Unlock page drives the flow natively (`UnlockLaunchPlanner`): read lock state →
+  **launch WPinternals** for that one write (suspends `LumiaUefi`, never kills WP) → **verify on-device**
+  (unlocked only when the flash app reports security disabled — booting Windows is not proof). Mirrors the
+  relock card; not hardware-tested; thor2 Recovery Center is the net. (`WOA-Project/WPinternals` does not
+  exist; `ReneLergner/WPinternals` is the source of truth — earlier references were stale.)
   **Native Enable/Disable root** (`RootAccessPatcher`, Root Access page) needs only layers 1–2 and works on
   an **already-unlocked** phone in mass-storage mode (no exploit): it patches the mounted MainOS (950/950 XL
   = MainOS only) with hash verification + per-definition rollback, behind admin + a typed token
   (`ENABLE ROOT` / `DISABLE ROOT`). Not hardware-tested.
+- **Native bootloader unlock (new 2026-12-08; `NativeBootloaderUnlockEngine`, Bootloader & Unlock page).**
+  Reproduces WPinternals' Spec B unlock from RE — the full exploit+GPT+patch flow runs natively over the
+  USB flash transport (`LumiaFlashProtocol`), never launching WPinternals. The **Unlock the bootloader
+  (NATIVE — LES, no WPinternals launch)** card assesses prerequisites (device in flash mode, Spec B
+  protocol 2.x, locked bootloader, SB image + PatchDefinitions from the user's WPinternals install, profile
+  FFU with matching Platform ID and supported OS build, donor FFU if needed, emergency .ede) and runs the
+  exploit loop behind a typed confirmation token (`UNLOCK <model>`). New Core components:
+  `LumiaUefiHeapSim` (heap allocator model), `LumiaCustomFlashPlanner` (payload splitting, gap-fill scan),
+  `FfuUnlockImage` (FFU header/chunk map), `PeVersionReader` (mobilestartup.efi version), `LzmaDecoder`
+  (UEFI volume decompression), `UefiVolumeReader` (BootMgrApp size), `FatImage` (EFIESP read/write),
+  `WpinternalsAssetSource` (SB + PatchDefinitions.xml from the user's WPinternals install, including the
+  obfuscated 2.8 binary's DES+deflate resource packs). **The destructive exploit loop is NOT yet fully
+  implemented** — the assessment gate is in place; the full flash sequence (gap-fill header → signed V1
+  header → oversized V2 header → payload chunks → verify) is the next step. Not hardware-tested.
 - **Native FFU flash (Flash Firmware page; `docs/features/LUMIA_FLASH.md`).** LES flashes a *signed* FFU
   to a phone **already in flash mode** natively over the flash-app protocol (`NOKXFS`) — no thor2, no WP.
   Signed flash = no exploit/signature-skip bit, so no unlocked bootloader needed, but the FFU must be

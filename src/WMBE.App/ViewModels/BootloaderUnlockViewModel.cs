@@ -40,6 +40,24 @@ public sealed class BootloaderUnlockViewModel : PageViewModel
         LaunchWpinternalsCommand = new AsyncRelayCommand(LaunchWpinternalsAsync,
             () => Relock is { CanLaunch: true } && !WpinternalsRunning);
         VerifyRelockCommand = new AsyncRelayCommand(VerifyRelockAsync, () => RelockLaunched);
+
+        _unlockProfileFfuPath = S.Config.UnlockProfileFfuPath;
+        _unlockDonorFfuPath = S.Config.UnlockDonorFfuPath;
+        RefreshUnlockCommand = new AsyncRelayCommand(RefreshUnlockAsync);
+        BrowseUnlockProfileCommand = new RelayCommand(BrowseUnlockProfile);
+        BrowseUnlockDonorCommand = new RelayCommand(BrowseUnlockDonor);
+        LaunchUnlockWpCommand = new AsyncRelayCommand(LaunchUnlockWpAsync,
+            () => UnlockLaunch is { CanLaunch: true } && !WpinternalsRunning);
+        VerifyUnlockCommand = new AsyncRelayCommand(VerifyUnlockAsync, () => UnlockLaunched);
+
+        // Native unlock (LES, no WPinternals launch)
+        _nativeProfileFfuPath = S.Config.UnlockProfileFfuPath;
+        _nativeDonorFfuPath = S.Config.UnlockDonorFfuPath;
+        AssessNativeCommand = new AsyncRelayCommand(AssessNativeAsync);
+        RunNativeCommand = new AsyncRelayCommand(RunNativeAsync, () => !string.IsNullOrWhiteSpace(NativeToken));
+        BrowseNativeProfileCommand = new RelayCommand(BrowseNativeProfile);
+        BrowseNativeDonorCommand = new RelayCommand(BrowseNativeDonor);
+        BrowseNativeEmergencyCommand = new RelayCommand(BrowseNativeEmergency);
     }
 
     public ObservableCollection<LumiaModelDescriptor> Models { get; } = new();
@@ -321,5 +339,329 @@ public sealed class BootloaderUnlockViewModel : PageViewModel
         _lastInfo = flash;
         _lastConnected = S.Phone.HasPhone;
         RebuildRelock();
+    }
+
+    // ===================================== Unlock (via WPinternals) =======================================
+    //
+    // LES drives the flow natively but does NOT perform the unlock write itself. On a locked phone that
+    // write is WPinternals' UEFI flash-app memory-corruption exploit (docs/features/LUMIA_UNLOCK.md layer 3),
+    // which LES does not reproduce — it's device-specific, unreliable, and crashes the phone into EDL
+    // between attempts. LES reads the phone's lock state, launches WPinternals' own unlock for that step
+    // (suspending its own phone access, never closing WPinternals), and verifies the result on the device.
+
+    private UnlockLaunchAssessment? _unlockLaunch;
+    public UnlockLaunchAssessment? UnlockLaunch { get => _unlockLaunch; private set { SetProperty(ref _unlockLaunch, value); OnPropertyChanged(nameof(HasUnlockLaunch)); } }
+    public bool HasUnlockLaunch => UnlockLaunch is not null;
+
+    public ObservableCollection<string> UnlockSteps { get; } = new();
+    public ObservableCollection<string> UnlockBlockers { get; } = new();
+
+    private string _unlockProfileFfuPath;
+    public string UnlockProfileFfuPath
+    {
+        get => _unlockProfileFfuPath;
+        set { if (SetProperty(ref _unlockProfileFfuPath, value)) { S.Config.UnlockProfileFfuPath = value ?? ""; RebuildUnlock(); } }
+    }
+
+    private string _unlockDonorFfuPath;
+    public string UnlockDonorFfuPath
+    {
+        get => _unlockDonorFfuPath;
+        set { if (SetProperty(ref _unlockDonorFfuPath, value)) { S.Config.UnlockDonorFfuPath = value ?? ""; RebuildUnlock(); } }
+    }
+
+    private string _unlockStatus = "";
+    public string UnlockStatus { get => _unlockStatus; private set => SetProperty(ref _unlockStatus, value); }
+
+    private bool _unlockLaunched;
+    public bool UnlockLaunched { get => _unlockLaunched; private set { if (SetProperty(ref _unlockLaunched, value)) VerifyUnlockCommand.RaiseCanExecuteChanged(); } }
+
+    private UnlockVerdict? _unlockVerdict;
+    public UnlockVerdict? UnlockVerdict { get => _unlockVerdict; private set { SetProperty(ref _unlockVerdict, value); OnPropertyChanged(nameof(HasUnlockVerdict)); } }
+    public bool HasUnlockVerdict => UnlockVerdict is not null;
+
+    public AsyncRelayCommand RefreshUnlockCommand { get; }
+    public RelayCommand BrowseUnlockProfileCommand { get; }
+    public RelayCommand BrowseUnlockDonorCommand { get; }
+    public AsyncRelayCommand LaunchUnlockWpCommand { get; }
+    public AsyncRelayCommand VerifyUnlockCommand { get; }
+
+    /// <summary>Reads the phone's current state and whether WPinternals is available, and builds the unlock plan.</summary>
+    private async Task RefreshUnlockAsync()
+    {
+        if (!WpinternalsLocator.IsRunning(Thor2Locator.RunningProcessNames()) && S.LumiaUefi.Suspended)
+            S.LumiaUefi.Suspended = false;
+
+        UnlockStatus = "Reading the phone…";
+        _lastInfo = await S.LumiaUefi.ReadInfoAsync();
+        _lastConnected = S.Phone.HasPhone;
+        RebuildUnlock();
+        RebuildRelock(); // keep the relock card consistent with the same read
+        UnlockStatus = UnlockLaunch?.Headline ?? "";
+    }
+
+    /// <summary>Rebuilds the unlock assessment from the last read plus the current FFU/WPinternals paths (no USB I/O).</summary>
+    private void RebuildUnlock()
+    {
+        var wp = WpinternalsLocator.Locate(S.Config.WpinternalsOverridePath);
+        var running = Thor2Locator.RunningProcessNames();
+        WpinternalsRunning = WpinternalsLocator.IsRunning(running);
+
+        var info = _lastInfo is { Ok: true } ? _lastInfo : null;
+        var assessment = UnlockLaunchPlanner.Assess(info, _lastConnected, wp, running,
+            string.IsNullOrWhiteSpace(UnlockProfileFfuPath) ? null : UnlockProfileFfuPath,
+            string.IsNullOrWhiteSpace(UnlockDonorFfuPath) ? null : UnlockDonorFfuPath);
+
+        UnlockLaunch = assessment;
+        Fill(UnlockSteps, assessment.Steps);
+        Fill(UnlockBlockers, assessment.Blockers);
+        LaunchUnlockWpCommand.RaiseCanExecuteChanged();
+    }
+
+    private void BrowseUnlockProfile()
+    {
+        var dlg = new OpenFileDialog
+        {
+            Title = "Select the phone's own stock/profile FFU (read-only)",
+            Filter = "Full flash update (*.ffu)|*.ffu|All files (*.*)|*.*"
+        };
+        if (dlg.ShowDialog() == true) UnlockProfileFfuPath = dlg.FileName;
+    }
+
+    private void BrowseUnlockDonor()
+    {
+        var dlg = new OpenFileDialog
+        {
+            Title = "Select a donor FFU with a WPinternals-supported OS build (read-only)",
+            Filter = "Full flash update (*.ffu)|*.ffu|All files (*.*)|*.*"
+        };
+        if (dlg.ShowDialog() == true) UnlockDonorFfuPath = dlg.FileName;
+    }
+
+    /// <summary>Launches WPinternals (its unlock is GUI-only) after LES lets go of the phone. Never kills it.</summary>
+    private async Task LaunchUnlockWpAsync()
+    {
+        var wp = UnlockLaunch?.Wpinternals;
+        if (UnlockLaunch is not { CanLaunch: true } || wp?.Path is null) return;
+
+        // Hand the phone to WPinternals: stop LES's own queries and let any in-flight one release the USB handle.
+        S.LumiaUefi.Suspended = true;
+        for (int i = 0; i < 50 && S.LumiaUefi.IsBusy; i++) await Task.Delay(100);
+        if (S.LumiaUefi.IsBusy)
+        {
+            S.LumiaUefi.Suspended = false;
+            UnlockStatus = "Phone Info is still talking to the phone. Wait a moment and try again.";
+            return;
+        }
+
+        try
+        {
+            Process.Start(new ProcessStartInfo(wp.Path) { UseShellExecute = true });
+            UnlockLaunched = true;
+            WpinternalsRunning = true;
+            UnlockVerdict = null;
+            UnlockStatus = "WPinternals launched. Do the unlock there, then close WPinternals and click \"Verify on phone\".";
+            S.Log.Info("Unlock", $"Launched WPinternals ({wp.Version}) for an unlock; LES suspended its phone access.");
+        }
+        catch (Exception ex)
+        {
+            S.LumiaUefi.Suspended = false;
+            UnlockStatus = "Couldn't launch WPinternals: " + ex.Message;
+            S.Log.Error("Unlock", "Launch failed: " + ex.Message);
+        }
+    }
+
+    /// <summary>After the user unlocks in WPinternals and closes it, re-reads the phone and judges the result.</summary>
+    private async Task VerifyUnlockAsync()
+    {
+        if (WpinternalsLocator.IsRunning(Thor2Locator.RunningProcessNames()))
+        {
+            UnlockStatus = "WPinternals is still running. Finish the unlock and close it, then verify (LES won't close it for you).";
+            return;
+        }
+
+        S.LumiaUefi.Suspended = false;      // take the phone back
+        UnlockStatus = "Checking the phone…";
+        await S.Phone.RefreshAsync();
+
+        var runningWindows = S.Phone.Phones.Any(p => p.Mode == LumiaConnectionMode.Normal);
+        LumiaUefiInfo? flash = null;
+        bool stillInFlash = S.Phone.FlashPhone is not null;
+        if (stillInFlash)
+        {
+            flash = await S.LumiaUefi.ReadInfoAsync();
+            if (flash is { Ok: true, App: LumiaUefiApp.FlashApp }) { } else flash = null;
+        }
+
+        var verdict = UnlockLaunchPlanner.Verify(flash, runningWindows, stillInFlash);
+        UnlockVerdict = verdict;
+        UnlockStatus = verdict.Headline;
+        S.Log.Info("Unlock", verdict.Ok
+            ? "Unlock verified on device: " + verdict.Headline
+            : "Unlock not confirmed: " + verdict.Headline);
+
+        _lastInfo = flash;
+        _lastConnected = S.Phone.HasPhone;
+        RebuildUnlock();
+    }
+
+    // ===================================== NATIVE unlock (LES, no WPinternals launch) ======================
+    //
+    // Reproduces WPinternals' Spec B bootloader unlock from reverse engineering (docs/features/LUMIA_UNLOCK.md).
+    // The full exploit+GPT+patch flow runs natively over the USB flash transport; LES never launches WPinternals
+    // for this path, though its assets (SB NV image + PatchDefinitions.xml) are read from the user's install.
+
+    private NativeUnlockAssessment? _nativeAssessment;
+    public NativeUnlockAssessment? NativeAssessment { get => _nativeAssessment; private set { SetProperty(ref _nativeAssessment, value); OnPropertyChanged(nameof(HasNativeAssessment)); } }
+    public bool HasNativeAssessment => NativeAssessment is not null;
+
+    private NativeUnlockRunResult? _nativeResult;
+    public NativeUnlockRunResult? NativeResult { get => _nativeResult; private set { SetProperty(ref _nativeResult, value); OnPropertyChanged(nameof(HasNativeResult)); } }
+    public bool HasNativeResult => NativeResult is not null;
+
+    private string _nativeProfileFfuPath = "";
+    public string NativeProfileFfuPath
+    {
+        get => _nativeProfileFfuPath;
+        set { if (SetProperty(ref _nativeProfileFfuPath, value)) S.Config.UnlockProfileFfuPath = value ?? ""; }
+    }
+
+    private string _nativeDonorFfuPath = "";
+    public string NativeDonorFfuPath
+    {
+        get => _nativeDonorFfuPath;
+        set { if (SetProperty(ref _nativeDonorFfuPath, value)) S.Config.UnlockDonorFfuPath = value ?? ""; }
+    }
+
+    private string _nativeEmergencyPath = "";
+    public string NativeEmergencyPath
+    {
+        get => _nativeEmergencyPath;
+        set => SetProperty(ref _nativeEmergencyPath, value);
+    }
+
+    private string _nativeToken = "";
+    public string NativeToken
+    {
+        get => _nativeToken;
+        set => SetProperty(ref _nativeToken, value);
+    }
+
+    private string _nativeStatus = "";
+    public string NativeStatus { get => _nativeStatus; private set => SetProperty(ref _nativeStatus, value); }
+
+    public ObservableCollection<string> NativeSatisfied { get; } = new();
+    public ObservableCollection<string> NativeMissing { get; } = new();
+    public ObservableCollection<string> NativeRisks { get; } = new();
+    public ObservableCollection<string> NativeBlockers { get; } = new();
+    public ObservableCollection<string> NativeRecovery { get; } = new();
+
+    public string RequiredNativeToken => SelectedModel is null ? "" : NativeUnlockRunResult.RequiredConfirmationToken(SelectedModel.Id);
+
+    public AsyncRelayCommand AssessNativeCommand { get; }
+    public AsyncRelayCommand RunNativeCommand { get; }
+    public RelayCommand BrowseNativeProfileCommand { get; }
+    public RelayCommand BrowseNativeDonorCommand { get; }
+    public RelayCommand BrowseNativeEmergencyCommand { get; }
+
+    private async Task AssessNativeAsync()
+    {
+        NativeStatus = "Reading the phone…";
+        try
+        {
+            var uefiInfo = await S.LumiaUefi.ReadInfoAsync();
+            // Convert LumiaUefiInfo to FlashDeviceInfo for the native assessment
+            var device = new FlashDeviceInfo
+            {
+                Ok = uefiInfo.Ok,
+                ProductCode = uefiInfo.PlatformId,
+                GuessedModel = uefiInfo.Model?.Id ?? LumiaModelId.Unknown,
+                SecureBootEnabled = uefiInfo.Security?.BootloaderSecure
+            };
+            var assets = WpinternalsAssetSource.Read(S.Config.WpinternalsOverridePath);
+            var assessment = NativeBootloaderUnlockEngine.Assess(device, S.Phone.HasPhone, assets,
+                string.IsNullOrWhiteSpace(NativeProfileFfuPath) ? null : NativeProfileFfuPath,
+                string.IsNullOrWhiteSpace(NativeDonorFfuPath) ? null : NativeDonorFfuPath,
+                string.IsNullOrWhiteSpace(NativeEmergencyPath) ? null : NativeEmergencyPath);
+            NativeAssessment = assessment;
+            Fill(NativeSatisfied, assessment.Satisfied);
+            Fill(NativeMissing, assessment.Missing);
+            Fill(NativeRisks, assessment.Risks);
+            Fill(NativeBlockers, assessment.Blockers);
+            Fill(NativeRecovery, assessment.Recovery);
+            NativeStatus = assessment.Summary;
+            S.Log.Info("NativeUnlock", assessment.CanProceed
+                ? "Native unlock prerequisites satisfied."
+                : $"Native unlock blocked — {assessment.Missing.Count} missing, {assessment.Blockers.Count} blocker(s).");
+        }
+        catch (Exception ex)
+        {
+            NativeStatus = "Native assessment failed: " + ex.Message;
+            S.Log.Error("NativeUnlock", "Assessment failed: " + ex.Message);
+        }
+    }
+
+    private async Task RunNativeAsync()
+    {
+        NativeStatus = "Running native unlock (HIGH RISK — not hardware-tested)…";
+        try
+        {
+            var (protocol, device, error) = S.OpenFlashProtocol();
+            if (protocol is null)
+            {
+                NativeStatus = "Couldn't open the flash protocol: " + error;
+                return;
+            }
+            var assets = WpinternalsAssetSource.Read(S.Config.WpinternalsOverridePath);
+            var engine = new NativeBootloaderUnlockEngine(S.Log);
+            var cfg = new NativeUnlockConfig
+            {
+                Mode = DeviceWriteMode.Execute,
+                ConfirmationToken = NativeToken,
+                Assets = assets,
+                ProfileFfuPath = string.IsNullOrWhiteSpace(NativeProfileFfuPath) ? null : NativeProfileFfuPath,
+                DonorFfuPath = string.IsNullOrWhiteSpace(NativeDonorFfuPath) ? null : NativeDonorFfuPath,
+                EmergencyPath = string.IsNullOrWhiteSpace(NativeEmergencyPath) ? null : NativeEmergencyPath
+            };
+            var result = await engine.RunAsync(protocol, cfg);
+            NativeResult = result;
+            NativeStatus = result.Summary;
+            S.Log.Info("NativeUnlock", result.Summary);
+        }
+        catch (Exception ex)
+        {
+            NativeStatus = "Native unlock failed: " + ex.Message;
+            S.Log.Error("NativeUnlock", "Run failed: " + ex.Message);
+        }
+    }
+
+    private void BrowseNativeProfile()
+    {
+        var dlg = new OpenFileDialog
+        {
+            Title = "Select the phone's stock/profile FFU (read-only)",
+            Filter = "Full flash update (*.ffu)|*.ffu|All files (*.*)|*.*"
+        };
+        if (dlg.ShowDialog() == true) NativeProfileFfuPath = dlg.FileName;
+    }
+
+    private void BrowseNativeDonor()
+    {
+        var dlg = new OpenFileDialog
+        {
+            Title = "Select a donor FFU with a WPinternals-supported OS build (read-only)",
+            Filter = "Full flash update (*.ffu)|*.ffu|All files (*.*)|*.*"
+        };
+        if (dlg.ShowDialog() == true) NativeDonorFfuPath = dlg.FileName;
+    }
+
+    private void BrowseNativeEmergency()
+    {
+        var dlg = new OpenFileDialog
+        {
+            Title = "Select the emergency programmer (.ede) for this phone (read-only)",
+            Filter = "Emergency programmer (*.ede;*.edp)|*.ede;*.edp|All files (*.*)|*.*"
+        };
+        if (dlg.ShowDialog() == true) NativeEmergencyPath = dlg.FileName;
     }
 }

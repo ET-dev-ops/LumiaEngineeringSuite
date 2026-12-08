@@ -214,6 +214,71 @@ public sealed class LumiaFlashProtocol
     }
 
     /// <summary>
+    /// The V2 FFU-header packet (WPinternals' SendFfuHeaderV2). Total 0x3C + part.Length. Unlike the V1
+    /// header this carries a <em>declared</em> total header length plus a byte offset, so a header can be
+    /// streamed in parts. The Spec B custom-flash exploit abuses exactly that: declaring a larger total
+    /// than the data sent keeps the phone from processing the header, while the writes at increasing
+    /// offsets overrun the partial-header pool buffer into the already-validated hash/descriptor tables.
+    /// Subblock type 0x21; options at 0x1C; offset at 0x1D; part length at 0x21; no-erase at 0x25.
+    /// </summary>
+    public static byte[] BuildFfuHeaderV2(uint totalHeaderLength, uint offset, byte[] part, byte options = 0)
+    {
+        if (part is null) throw new ArgumentNullException(nameof(part));
+        int n = part.Length;
+        var p = new byte[0x3C + n];
+        WriteAscii(p, SecureFlashSignature);
+        WriteUInt16BE(p, 0x06, (ushort)ProtocolSyncV2);
+        p[0x08] = 0;                                 // progress
+        p[0x0B] = 1;                                 // subblock count
+        WriteUInt32BE(p, 0x0C, 0x21);                // subblock type (header v2)
+        WriteUInt32BE(p, 0x10, (uint)(n + 0x28));    // subblock length
+        WriteUInt32BE(p, 0x14, 0);                   // header type
+        WriteUInt32BE(p, 0x18, totalHeaderLength);   // declared total header length
+        p[0x1C] = options;                           // options (SkipSignatureCheck etc.)
+        WriteUInt32BE(p, 0x1D, offset);              // offset of this part within the header
+        WriteUInt32BE(p, 0x21, (uint)n);             // part length
+        p[0x25] = 0;                                 // no erase
+        Buffer.BlockCopy(part, 0, p, 0x3C, n);
+        return p;
+    }
+
+    /// <summary>"NOKXFFS" — start async flash mode (allocates the phone's USB async buffers; 14 bytes).</summary>
+    public static byte[] BuildAsyncFlashStart()
+    {
+        var p = new byte[14];
+        WriteAscii(p, SecureFlashSignature + "FS");  // NOKXF + "FS"
+        p[8] = 1;                                    // protocol version
+        p[9] = 0;                                    // protocol type
+        return p;
+    }
+
+    /// <summary>"NOKXFFE" — end async flash mode (7 bytes). Needed on some phones (e.g. Lumia 640) before replies arrive.</summary>
+    public static byte[] BuildAsyncFlashEnd() => Encoding.ASCII.GetBytes(SecureFlashSignature + "FE");
+
+    /// <summary>"NOKD" — disable the flash app's reboot timeout, so the phone stays put between exploit attempts.</summary>
+    public static byte[] BuildDisableTimeout() => Encoding.ASCII.GetBytes("NOKD");
+
+    /// <summary>"NOKT" — read the GPT chunk (the MBR + GPT at the start of the eMMC).</summary>
+    public static byte[] BuildGetGpt() => Encoding.ASCII.GetBytes("NOKT");
+
+    /// <summary>
+    /// Parses a NOKT reply into a chunk-sized GPT buffer: the reply carries the first 0x4400 bytes of the
+    /// disk (MBR + GPT header + entries) starting at offset 8; the rest of the chunk is zero-filled.
+    /// Throws <see cref="UsbTransferException"/> on a short reply or a non-zero device error.
+    /// </summary>
+    public static byte[] ParseGptChunk(byte[]? reply, int chunkSize)
+    {
+        if (chunkSize <= 0) throw new ArgumentOutOfRangeException(nameof(chunkSize));
+        if (reply is null || reply.Length < 0x4408)
+            throw new UsbTransferException("The phone didn't return a GPT chunk (short or empty NOKT reply).");
+        var (code, error) = ParseFlashReply(reply);
+        if (code != 0) throw new UsbTransferException("GPT read failed: " + error);
+        var chunk = new byte[chunkSize];
+        Buffer.BlockCopy(reply, 8, chunk, 0, Math.Min(0x4400, chunk.Length));
+        return chunk;
+    }
+
+    /// <summary>
     /// Reads the result of a flash reply: big-endian u16 at bytes 6-7 (0 = OK). A 4-byte reply to a
     /// header means "not supported". Returns (code, human-error-or-null).
     /// </summary>

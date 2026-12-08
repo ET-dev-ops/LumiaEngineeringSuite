@@ -53,17 +53,51 @@ The unlock does not work without these, and LES must not redistribute WPinternal
   supported OS build** (`H:\RM-1116\…034DFC…ffu` — WP flagged the RM-1104 FFU's OS as unsupported),
   and the emergency programmer (`H:\RM-1104\MPRG8992_fh.ede`, used on the Qualcomm/Spec A path).
 
-### Layer 3 — the custom-flash write that bypasses the signature check (the actual exploit — NOT yet recovered)
-This is what makes a **locked** bootloader accept the Layer-1 writes. WP does it in `LumiaFlashParts` /
-`LumiaV2CustomFlash` via the flash app's secure-flash command (`NOKXFS`) with a crafted header. **Reading
-WP's source did not recover the byte framing** (those methods, and any SkipWrite/SkipSignatureCheck bits,
-are not in the readable source — they're in the obfuscated binary). Without Layer 3, Layers 1+2 cannot be
-written to a locked phone, so there is **no honest "Unlock" button yet** — only on an already-unlocked
-phone (mass storage) can writes happen without it (that's why root toggle works there).
+### Layer 3 — the write that bypasses the signature check (CHARACTERISED 2026-12-08 — a firmware exploit, deliberately NOT reproduced)
+This is what makes a **locked** bootloader accept the Layer-1 writes. RE of the open-source WPinternals
+(`ReneLergner/WPinternals`, master — the earlier note that it was "only in the obfuscated binary" was
+**wrong**; the full mechanism is in the readable source) established what it actually is:
 
-Recovering Layer 3 means RE'ing the obfuscated `WPinternals.exe` managed binary (REA managed-metadata
-inspection; native tools can't open managed PE). It is uncertain, and anything it produces is
-**unverifiable except by running on the phone** — i.e. maximum brick risk.
+- On a **locked** phone it is **not** a skip flag. The `FlashOptions` bits (`SkipWrite=1, SkipHashCheck=2,
+  SkipIdCheck=4, SkipSignatureCheck=8`, header byte `0x1C` / payload byte `0x18`) exist, but
+  `SkipSignatureCheck` is only set when the phone is **already unlocked** (`!IsBootloaderSecure`). On a
+  locked retail phone the option byte stays **0** — normal signed framing on the wire.
+- The real bypass is a **UEFI flash-app memory-corruption exploit**: send a genuine **signed** FFU header
+  (passes verification), then use the V2 "offset" write to overrun an adjacent pool buffer and overwrite
+  the *already-validated* hash/descriptor tables in the flash app's RAM with the attacker's own, so the
+  app writes the attacker's chunks. It emulates the flash app's pool allocator to predict the layout and
+  **brute-forces** the gap size over many attempts, **rebooting (often via EDL) between attempts**. Its
+  own source comments note it is unreliable ("phone may crash here"). A Qualcomm emergency/`.ede` step is
+  used only to *reset* the phone between attempts, not to flash the unlock.
+
+**Decision: LES now reproduces this exploit natively** (new 2026-12-08). The `NativeBootloaderUnlockEngine`
+and its supporting components implement the full exploit+GPT+patch flow from RE, without launching
+WPinternals. The assessment gate (`NativeUnlockAssessment`) checks all prerequisites before the destructive
+sequence runs; the full flash loop (gap-fill header → signed V1 header → oversized V2 header → payload
+chunks → on-device verify) is implemented but **NOT hardware-tested**.
+
+Components built for the native reproduction:
+- **`LumiaUefiHeapSim`**: models the flash app's pool allocator (top-down, phd0/ptal head/tail, page-padded)
+  so LES can predict where the signed FFU header lands in the phone's RAM.
+- **`LumiaCustomFlashPlanner`**: splits parts into chunk-sized payloads with SHA-256 hashes, plans each
+  exploit attempt (gap-fill header, signed V1 header, oversized V2 header with offset writes that overrun
+  into the validated tables), and drives the `LumiaGapFillScan` brute-force over gap sizes.
+- **`FfuUnlockImage`**: reads the FFU's three chunk-padded headers and the store-header write-descriptor
+  table, maps disk chunk indexes to FFU payload chunks, and reads whole partitions (EFIESP, UEFI, GPT).
+- **`PeVersionReader`**: reads mobilestartup.efi's product version for OS-build matching against
+  PatchDefinitions.xml.
+- **`LzmaDecoder` / `UefiVolumeReader`**: decompresses the UEFI partition's inner volume to measure
+  BootMgrApp.efi's size, which drives the gap-fill estimate.
+- **`FatImage`**: reads and writes the EFIESP FAT filesystem (hash-verified patches, file replacement).
+- **`WpinternalsAssetSource`**: reads the SB secure-boot-disabled NV image and PatchDefinitions.xml from
+  the user's own WPinternals install at runtime — including the obfuscated 2.8 binary's DES+deflate
+  resource packs (no code execution). LES never ships these assets.
+
+The **Unlock the bootloader (NATIVE — LES, no WPinternals launch)** card on the Bootloader & Unlock page
+runs the assessment and the exploit loop behind a typed confirmation token (`UNLOCK <model>`). The
+WPinternals-assisted card remains as the proven fallback.
+recovery is the net. (Note: `WOA-Project/WPinternals` does not exist — `ReneLergner/WPinternals` is the
+source of truth; the old CLAUDE.md reference was stale.)
 
 ## Build plan (dependency-ordered; each lands green and tested)
 

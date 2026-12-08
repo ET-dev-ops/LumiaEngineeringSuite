@@ -53,6 +53,20 @@ public sealed class AppConfig
         set => _db.SetSetting("relockFfu", value ?? "");
     }
 
+    /// <summary>The phone's own stock/profile FFU to point WPinternals' unlock at.</summary>
+    public string UnlockProfileFfuPath
+    {
+        get => _db.GetSetting("unlockProfileFfu") ?? "";
+        set => _db.SetSetting("unlockProfileFfu", value ?? "");
+    }
+
+    /// <summary>A donor FFU (supported OS build) for WPinternals' unlock when the phone's own build isn't supported.</summary>
+    public string UnlockDonorFfuPath
+    {
+        get => _db.GetSetting("unlockDonorFfu") ?? "";
+        set => _db.SetSetting("unlockDonorFfu", value ?? "");
+    }
+
     /// <summary>The last firmware folder used for brick recovery.</summary>
     public string RecoveryFolder
     {

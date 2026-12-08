@@ -39,6 +39,9 @@ coverage*.info
 *.swp
 *~
 
+# Local .NET tool install (ilspycmd decompiler, etc. - not project source)
+.tools/
+
 # ---- OS cruft ----
 Thumbs.db
 ehthumbs.db

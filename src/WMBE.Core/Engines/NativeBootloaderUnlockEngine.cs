@@ -151,7 +151,7 @@ public sealed class NativeBootloaderUnlockEngine
         NativeUnlockConfig cfg,
         CancellationToken ct = default)
     {
-        var device = protocol.ReadDeviceInfo();
+        var device = await Task.Run(() => protocol.ReadDeviceInfo(), ct).ConfigureAwait(false);
         if (!device.Ok)
         {
             return new NativeUnlockRunResult

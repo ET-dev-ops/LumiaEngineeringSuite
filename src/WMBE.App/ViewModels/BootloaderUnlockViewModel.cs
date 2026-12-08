@@ -570,6 +570,11 @@ public sealed class BootloaderUnlockViewModel : PageViewModel
         try
         {
             var uefiInfo = await S.LumiaUefi.ReadInfoAsync();
+            if (uefiInfo is null)
+            {
+                NativeStatus = "Couldn't read the phone over UEFI — connect it in flash mode and try again.";
+                return;
+            }
             // Convert LumiaUefiInfo to FlashDeviceInfo for the native assessment
             var device = new FlashDeviceInfo
             {

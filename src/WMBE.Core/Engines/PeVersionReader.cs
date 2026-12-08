@@ -24,8 +24,8 @@ public static class PeVersionReader
         uint resourceRva = BitConverter.ToUInt32(pe, dirBase + 8 * 2);
         if (resourceRva == 0) throw new InvalidDataException("The PE image has no resource table.");
 
-        int sectionTable = optional + BitConverter.ToUInt16(pe, coff + 2);
-        int sectionCount = BitConverter.ToUInt16(pe, coff + 2);
+        int sectionCount = BitConverter.ToUInt16(pe, coff + 2);          // COFF +2  = NumberOfSections
+        int sectionTable = optional + BitConverter.ToUInt16(pe, coff + 16); // COFF +16 = SizeOfOptionalHeader
 
         int RvaToOffset(uint rva)
         {
@@ -64,12 +64,20 @@ public static class PeVersionReader
         int dataEntry = Descend(langDir + 16);
 
         uint versionRva = BitConverter.ToUInt32(pe, dataEntry);
+        uint versionSize = BitConverter.ToUInt32(pe, dataEntry + 4);
         int versionOffset = RvaToOffset(versionRva);
-        if (versionOffset + 52 > pe.Length || BitConverter.ToUInt32(pe, versionOffset + 16) != 0xFEEF04BD)
-            throw new InvalidDataException("No VS_FIXEDFILEINFO in the version resource.");
 
-        uint ms = BitConverter.ToUInt32(pe, versionOffset + 16 + 8);
-        uint ls = BitConverter.ToUInt32(pe, versionOffset + 16 + 12);
+        // VS_VERSIONINFO begins with a header and the variable-length "VS_VERSION_INFO" key; the
+        // VS_FIXEDFILEINFO that follows is 4-byte aligned and starts with the 0xFEEF04BD signature
+        // (normally at offset 0x28, but padding varies). Scan the resource's own bytes for it.
+        int limit = Math.Min(pe.Length - 4, versionOffset + (int)Math.Min(versionSize == 0 ? 0x200u : versionSize, 0x400u));
+        int sig = -1;
+        for (int p = versionOffset; p <= limit; p += 4)
+            if (BitConverter.ToUInt32(pe, p) == 0xFEEF04BD) { sig = p; break; }
+        if (sig < 0 || sig + 24 > pe.Length) throw new InvalidDataException("No VS_FIXEDFILEINFO in the version resource.");
+
+        uint ms = BitConverter.ToUInt32(pe, sig + 16);   // dwProductVersionMS
+        uint ls = BitConverter.ToUInt32(pe, sig + 20);   // dwProductVersionLS
         return $"{ms >> 16}.{ms & 0xFFFF}.{ls >> 16}.{ls & 0xFFFF}";
     }
 }

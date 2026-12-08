@@ -13,6 +13,11 @@ public sealed class FlashDeviceInfo
     public string? AppType { get; set; }
     public string? ProtocolVersion { get; set; }
 
+    /// <summary>Flash-app protocol version from the NOKV info readout (major.minor). Spec B phones report
+    /// 2.x, which the native bootloader unlock requires. Null when the source didn't parse it.</summary>
+    public int? FlashAppProtocolMajor { get; set; }
+    public int? FlashAppProtocolMinor { get; set; }
+
     /// <summary>Product/RM code if present in the readout (e.g. "RM-1085").</summary>
     public string? ProductCode { get; set; }
     public string? FirmwareVersion { get; set; }

@@ -53,12 +53,16 @@ public sealed class NativeBootloaderUnlockEngine
 
         if (model == LumiaModelId.Unknown)
             missing.Add("A confirmed device model — the readout did not identify it.");
-        else
+
+        // Flash-app protocol: the native Spec B unlock needs the 2.x custom-flash protocol.
+        if (device?.FlashAppProtocolMajor is int proto)
         {
-            // We can't read the flash app protocol version from FlashDeviceInfo alone; that needs LumiaUefiInfo.
-            // For the assessment we flag that a deeper read is needed.
-            missing.Add("Flash app protocol version unknown — requires LumiaUefiEngine.ReadInfoAsync (protocol 2.x required for native unlock).");
+            string ver = device.FlashAppProtocolMinor is int min ? $"{proto}.{min}" : $"{proto}.x";
+            if (proto >= 2) satisfied.Add($"Flash app protocol {ver} (Spec B custom-flash protocol present).");
+            else blockers.Add($"Flash app protocol {ver} — the native unlock needs protocol 2.x (this looks like an older Spec A bootloader).");
         }
+        else
+            missing.Add("Flash app protocol version unknown — a flash-mode info read (NOKV) must report protocol 2.x.");
 
         if (device?.SecureBootEnabled == true)
             satisfied.Add("Flash app reports secure boot ON (likely locked).");
@@ -151,7 +155,7 @@ public sealed class NativeBootloaderUnlockEngine
         NativeUnlockConfig cfg,
         CancellationToken ct = default)
     {
-        var device = await Task.Run(() => protocol.ReadDeviceInfo(), ct).ConfigureAwait(false);
+        var device = cfg.PreReadDevice ?? await Task.Run(() => protocol.ReadDeviceInfo(), ct).ConfigureAwait(false);
         if (!device.Ok)
         {
             return new NativeUnlockRunResult
@@ -260,6 +264,12 @@ public sealed class NativeUnlockConfig
     public string? ProfileFfuPath { get; init; }
     public string? DonorFfuPath { get; init; }
     public string? EmergencyPath { get; init; }
+
+    /// <summary>A device read the caller already did via the UEFI engine, which fully parses the NOKV
+    /// readout (model from the chipset, protocol version, security flags). When set, the run uses it for
+    /// pre-flight instead of the flash protocol's lighter ASCII read, so the run's assessment matches what
+    /// the UI showed. The caller reads it moments before the run (a fresh, authoritative read).</summary>
+    public FlashDeviceInfo? PreReadDevice { get; init; }
 }
 
 /// <summary>Result of a native unlock run.</summary>

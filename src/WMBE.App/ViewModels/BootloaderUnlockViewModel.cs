@@ -537,6 +537,10 @@ public sealed class BootloaderUnlockViewModel : PageViewModel
     // The full exploit+GPT+patch flow runs natively over the USB flash transport; LES never launches WPinternals
     // for this path, though its assets (SB NV image + PatchDefinitions.xml) are read from the user's install.
 
+    /// <summary>The device view from the last "Check phone &amp; assets" read, reused for the run's pre-flight
+    /// so the run assesses the same phone the UI showed (the UEFI read fully parses the NOKV readout).</summary>
+    private FlashDeviceInfo? _lastNativeDevice;
+
     private NativeUnlockAssessment? _nativeAssessment;
     public NativeUnlockAssessment? NativeAssessment { get => _nativeAssessment; private set { SetProperty(ref _nativeAssessment, value); OnPropertyChanged(nameof(HasNativeAssessment)); OnPropertyChanged(nameof(RequiredNativeToken)); } }
     public bool HasNativeAssessment => NativeAssessment is not null;
@@ -600,6 +604,19 @@ public sealed class BootloaderUnlockViewModel : PageViewModel
     public RelayCommand BrowseNativeDonorCommand { get; }
     public RelayCommand BrowseNativeEmergencyCommand { get; }
 
+    /// <summary>Builds the native-unlock device view from the UEFI engine's fully-parsed NOKV read: the model
+    /// from the chipset/platform ID, the flash-app protocol version, and the bootloader security flags.</summary>
+    private static FlashDeviceInfo BuildNativeDevice(LumiaUefiInfo uefiInfo) => new()
+    {
+        Ok = uefiInfo.Ok,
+        ProductCode = uefiInfo.PlatformId,
+        GuessedModel = uefiInfo.Model?.Id ?? LumiaModelId.Unknown,
+        SecureBootEnabled = uefiInfo.Security?.BootloaderSecure,
+        FlashAppProtocolMajor = uefiInfo.ProtocolMajor > 0 ? uefiInfo.ProtocolMajor : null,
+        FlashAppProtocolMinor = uefiInfo.ProtocolMajor > 0 ? uefiInfo.ProtocolMinor : null,
+        ProtocolVersion = uefiInfo.VersionText
+    };
+
     /// <summary>
     /// Reads the native-unlock assets (the SB secure-boot NV image + PatchDefinitions.xml) from the user's own
     /// WPinternals install, located read-only. LES never <b>launches</b> WPinternals for the native path — it only
@@ -638,14 +655,10 @@ public sealed class BootloaderUnlockViewModel : PageViewModel
                 NativeStatus = "Couldn't read the phone over UEFI — connect it in flash mode and try again.";
                 return;
             }
-            // Convert LumiaUefiInfo to FlashDeviceInfo for the native assessment
-            var device = new FlashDeviceInfo
-            {
-                Ok = uefiInfo.Ok,
-                ProductCode = uefiInfo.PlatformId,
-                GuessedModel = uefiInfo.Model?.Id ?? LumiaModelId.Unknown,
-                SecureBootEnabled = uefiInfo.Security?.BootloaderSecure
-            };
+            // Build the device view from the UEFI engine's fully-parsed NOKV read (model from the
+            // chipset/platform ID, the flash-app protocol version, and the security flags).
+            var device = BuildNativeDevice(uefiInfo);
+            _lastNativeDevice = device;
             var assets = TryReadNativeAssets();
             var assessment = NativeBootloaderUnlockEngine.Assess(device, S.Phone.HasPhone, assets,
                 string.IsNullOrWhiteSpace(NativeProfileFfuPath) ? null : NativeProfileFfuPath,
@@ -689,7 +702,8 @@ public sealed class BootloaderUnlockViewModel : PageViewModel
                 Assets = assets,
                 ProfileFfuPath = string.IsNullOrWhiteSpace(NativeProfileFfuPath) ? null : NativeProfileFfuPath,
                 DonorFfuPath = string.IsNullOrWhiteSpace(NativeDonorFfuPath) ? null : NativeDonorFfuPath,
-                EmergencyPath = string.IsNullOrWhiteSpace(NativeEmergencyPath) ? null : NativeEmergencyPath
+                EmergencyPath = string.IsNullOrWhiteSpace(NativeEmergencyPath) ? null : NativeEmergencyPath,
+                PreReadDevice = _lastNativeDevice
             };
             var result = await engine.RunAsync(protocol, cfg);
             NativeResult = result;

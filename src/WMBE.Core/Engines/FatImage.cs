@@ -225,7 +225,11 @@ public sealed class FatImage : IDisposable
                 var text = Encoding.Unicode.GetString(_image, e + 1, 10)
                            + Encoding.Unicode.GetString(_image, e + 14, 12)
                            + Encoding.Unicode.GetString(_image, e + 28, 4);
-                lfnParts.Add((sequence, text.TrimEnd('\0', ' ')));
+                // After the name, an LFN slot holds a 0x0000 terminator then 0xFFFF padding. Cut at the
+                // terminator so the padding doesn't become part of the name (it won't TrimEnd away).
+                int nul = text.IndexOf('\0');
+                if (nul >= 0) text = text[..nul];
+                lfnParts.Add((sequence, text));
                 continue;
             }
             if ((attr & 0x08) != 0) { lfnParts.Clear(); continue; } // volume label

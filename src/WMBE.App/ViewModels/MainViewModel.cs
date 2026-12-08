@@ -161,6 +161,7 @@ public sealed class MainViewModel : ObservableObject
         Add(new LumiaProfileViewModel(s), GPhone, "lumiaProfile", "Lumia Profile");
 
         Add(new BootloaderUnlockViewModel(s), GUnlock, "bootloaderUnlock", "Unlock Bootloader");
+        Add(new RootAccessViewModel(s), GUnlock, "rootAccess", "Root Access");
 
         Add(new BackupRestoreViewModel(s), GPlatform, "backupRestore", "Backup & Restore");
         Add(new PartitionManagerViewModel(s), GPlatform, "partitions", "Partitions");

@@ -105,6 +105,16 @@ mass-storage mode). That erased its boot chain and dropped it into Qualcomm EDL 
   touch the phone while it runs; never kills it), then **verifies on-device** — success = the phone boots
   back to Windows, and when still readable, reports locked. Note: after the stock-FFU recovery the 950
   already reports **locked**; its return to flash mode is a stuck flash state, not an unlock.
+- **Native unlock/root (in progress; see `docs/features/LUMIA_UNLOCK.md`).** The user directed LES to
+  reproduce WPinternals' unlock/root natively. It's three layers: **(1)** mechanics — `LumiaPatchEngine`
+  (SHA-1-keyed file patches, reimplemented from RE, not copied) and the GPT edits; **(2)** binary assets
+  (the `SB` secure-boot-disabled NV image + the patch definitions) — **sourced from the user's own WP
+  install at runtime, never shipped**; **(3)** the custom-flash signature-bypass write — **not recovered
+  from WP's source**, needs binary RE, and is the only thing gating a native unlock of a *locked* phone.
+  **Native Enable/Disable root** (`RootAccessPatcher`, Root Access page) needs only layers 1–2 and works on
+  an **already-unlocked** phone in mass-storage mode (no exploit): it patches the mounted MainOS (950/950 XL
+  = MainOS only) with hash verification + per-definition rollback, behind admin + a typed token
+  (`ENABLE ROOT` / `DISABLE ROOT`). Not hardware-tested.
 - **`WinUsbDevice` must open with `FILE_FLAG_OVERLAPPED`.** Without it `WinUsb_Initialize` fails with
   Win32 error 6 (fixed 2026-12-07; before that no LES WinUSB call could have worked).
 - **`ProcessRunner` kills its child on timeout or cancel.** Never pass either to a thor2 run.

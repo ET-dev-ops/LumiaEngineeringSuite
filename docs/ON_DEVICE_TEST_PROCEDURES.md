@@ -115,6 +115,26 @@ result on the device (see `docs/features/LUMIA_RELOCK.md`). Nothing here writes 
    - To read the bootloader flags directly afterwards, boot back into flash mode and use **Phone Info**;
      the readout should say "Bootloader security: Enabled (bootloader locked)".
 
+## 4b. Root Access (Module 2): enable / disable root on an already-unlocked phone
+
+LES patches the phone's MainOS natively — no exploit — but the phone must **already be
+bootloader-unlocked** and in **mass-storage mode**, and you must supply a patch database (WPinternals'
+`PatchDefinitions.xml`, e.g. from your own WP install). Destructive; **not hardware-tested**. Keep a
+backup. See `docs/features/LUMIA_UNLOCK.md`.
+
+1. Unlock the phone and put it in mass-storage mode (its MainOS volume should mount with a drive letter).
+2. Open **Root Access**. Browse to the patch database (`PatchDefinitions.xml`) and to the phone's mounted
+   **MainOS** volume root. Leave EFIESP blank for a 950/950 XL (tick "New-bootloader phone").
+3. Tick "The phone's bootloader is already unlocked…", type `ENABLE ROOT`, click **Enable root**.
+   - Expect green step lines naming the patched files (RootAccess-MainOS, SecureBootHack-MainOS), and
+     "Root access enabled… confirm the behaviour on the device after a reboot".
+   - If it says no variant matches this phone's files, the database doesn't cover this exact OS build —
+     report the build; nothing was changed.
+4. To revert: type `DISABLE ROOT`, click **Disable root**. On a 950/950 XL this restores RootAccess-MainOS
+   and leaves SecureBootHack-MainOS (same as WPinternals).
+5. Reboot the phone and confirm root actually works — LES verifies the file patches (by hash), not the
+   running OS.
+
 ## 5. Recovery Center (Module 6): brick recovery with thor2
 
 This page drives WDRT's `thor2.exe` through the recipe that already revived your 950 by hand. It

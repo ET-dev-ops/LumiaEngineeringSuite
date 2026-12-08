@@ -74,6 +74,7 @@ public partial class App : Application
             ("DeploymentView",        () => new Views.DeploymentView()),
             ("PartitionManagerView",  () => new Views.PartitionManagerView()),
             ("BootloaderUnlockView",  () => new Views.BootloaderUnlockView()),
+            ("RootAccessView",        () => new Views.RootAccessView()),
             ("BackupRestoreView",     () => new Views.BackupRestoreView()),
             ("RecoveryCenterView",    () => new Views.RecoveryCenterView()),
             ("DashboardView",         () => new Views.DashboardView()),
